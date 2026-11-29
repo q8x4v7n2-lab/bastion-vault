@@ -1,31 +1,31 @@
 'use strict';
 const ROOT = new URL('./', self.registration.scope);
 const PREFIX = 'bastion-shell/' + encodeURIComponent(ROOT.href) + '/';
-const CACHE = PREFIX + '0.9.4-03f1eb7de1a85d';
+const CACHE = PREFIX + '1.0.0-rc.1-'+'54752ecca16417';
 const files = [
   [
     "index.html",
-    "sha384-M/Vo/erAfEPluOHbtrZ5BEkKFOvfG4HKq+4gZiQvX9Iwv0AWLkH++QTEdZXB2Pt4"
+    "sha384-2v0hpMUmFXv3ydHLdAfEm+Jr8z2R7gwqyf+PU0EJzD05ZEIzsdMjH9NYGlJIPMDH"
   ],
   [
-    "styles.css?v=094",
-    "sha384-k9fKDkjNCI4E+TlpFz6+s9bpSRlYLP/rbeAdviIPGYhFL9qtWmx96KOe1mxg/dc1"
+    "styles.css?v=100rc1",
+    "sha384-t85h4AXcKXql6kqtrdmlQjoNMhFQY9GPucBa58iz4bZgDmmhTolW1GCWn//FQzvT"
   ],
   [
-    "qr-clean.js?v=094",
+    "qr-clean.js?v=100rc1",
     "sha384-cp5nixUzmo5NtojWw0v+qABZdsLzvVaQeZzGNchuARElrNSdEAwSnCYRVkdMO2SN"
   ],
   [
-    "qr-encode.js?v=094",
+    "qr-encode.js?v=100rc1",
     "sha384-WaAD2n6jbmPNLFfehr5R1r9mCVNbK4ItY1vYBGItUzaZya8Crhbr7gywd5c5nfy5"
   ],
   [
-    "locales.js?v=094",
+    "locales.js?v=100rc1",
     "sha384-6otPVTYA3AnaU6IXvixHaQ9NMcR1bBmHML6+mtqk9PWqryaQqmLWe8obDDWQnO2k"
   ],
   [
-    "app.js?v=094",
-    "sha384-mViMBsW1vadLsVE9fSMJXIKsu32en2XySRNV94ZR8d7y/CPOZeNt+pvd9l/9a4BH"
+    "app.js?v=100rc1",
+    "sha384-o1YotA5Z4I1m4oPRXNk0F6DWZcA5gQybQYFn9s9seAjbhVJFFfqKPvt8cGsvn7fB"
   ],
   [
     "manifest.webmanifest",

@@ -2,7 +2,7 @@
 
 (() => {
 
-// BASTION VAULT 0.9.4. Local encrypted storage, compatible with the v1 envelope.
+// BASTION VAULT 1.0.0-rc.1. Local encrypted storage, compatible with the v1 envelope.
 const FORMAT = 'bastion-vault';
 const VERSION = 1;
 const ITERATIONS = 600_000;
@@ -23,6 +23,7 @@ function idleLockMilliseconds() { return idleLockMinutes()*60_000; }
 const MAX_BACKUP_FILE_BYTES = 8_000_000 + 1024;
 const MAX_BACKUP_BYTES = 8_000_000;
 const MAX_PASSWORD_LENGTH = 128;
+let verifiedBackup = null;
 
 const $ = (id) => document.getElementById(id);
 let db;
@@ -220,6 +221,7 @@ async function persistVault(nextVault) {
   requireSession(generation);
   envelope = updated;
   vault = nextVault;
+  refreshBackupStatus();
 }
 async function acceptUnlock(record, result, generation, stillActive = () => true) {
   const current = await readEncrypted();
@@ -228,6 +230,7 @@ async function acceptUnlock(record, result, generation, stillActive = () => true
   vault = result.decoded;
   key = result.newKey;
   envelope = record;
+  verifiedBackup = null;
   showApp();
 }
 async function checkOtherWindow() {
@@ -266,12 +269,14 @@ function showApp() {
   renderEntries();
   bioUi();
   selectTab('home');
+  refreshBackupStatus();
 }
 function closeDialogs() {
   for (const id of ['editor','importDialog','masterDialog','bioDialog']) if ($(id).open) $(id).close();
   $('secret').value = '';
   $('newMaster').value = '';
   $('confirmMaster').value = '';
+  $('betaConsent').checked = false;
   $('unlockMaster').value = '';
   $('importMaster').value = '';
   $('masterNew').value = '';
@@ -305,6 +310,8 @@ function lockVault(showMessage = true) {
   key = null;
   editingId = null;
   envelope = null;
+  verifiedBackup = null;
+  refreshBackupStatus();
   showGate(hasVault ? 'unlock' : 'create');
   bioUi();
   if (showMessage) toast(translateText("Сейф заблокирован."));
@@ -465,6 +472,7 @@ async function onCreate(event) {
   const first = $('newMaster').value;
   const again = $('confirmMaster').value;
   if (!acceptsNewMaster(first)) return toast(translateText("Используй фразу от 16 символов. Один повторяющийся символ или одни пробелы не подходят."));
+  if (!$('betaConsent').checked) return;
   if (first !== again) return toast(translateText("Мастер-пароли не совпадают."));
   const generation = sessionGeneration;
   setBusy(true,$('createBtn'));
@@ -535,6 +543,40 @@ async function deleteEditingEntry() {
     $('editor').close();$('secret').value='';renderEntries();toast(translateText("Запись удалена."));
   }catch(e){toast(localizedError(e)||translateText("Ошибка удаления."));}finally{setBusy(false);}
 }
+
+// Session-only proof that the selected, decrypted backup exactly matches the current ciphertext.
+// A write, master-password change or lock invalidates this proof; no secret is stored separately.
+function refreshBackupStatus() {
+  const node = $('backupHealth');
+  if (!node) return;
+  node.textContent = verifiedBackup && envelope && sameEnvelope(verifiedBackup,envelope)
+    ? 'Текущая копия проверена в этом сеансе. / Current backup verified in this session.'
+    : 'Актуальная копия не подтверждена. / Current backup not verified.';
+}
+async function refreshStorageStatus() {
+  const node=$('storageHealth'), button=$('persistStorageBtn');
+  if (!navigator.storage?.persisted || !navigator.storage?.persist) {
+    node.textContent='Постоянное хранение недоступно. / Persistent storage unavailable.';
+    button.disabled=true;return;
+  }
+  try {
+    const granted=await navigator.storage.persisted();
+    node.textContent=granted?'Браузер разрешил постоянное хранение. / Persistent storage granted.'
+      :'Браузер может очистить данные. / Browser may evict local data.';
+    button.disabled=granted;
+  } catch {
+    node.textContent='Не удалось проверить хранилище. / Storage status unknown.';
+    button.disabled=false;
+  }
+}
+async function requestPersistentStorage() {
+  if (!vault || document.hidden || !navigator.storage?.persist) return;
+  const button=$('persistStorageBtn');button.disabled=true;
+  try { await navigator.storage.persist(); }
+  catch { /* The status below reports actual browser support or denial. */ }
+  await refreshStorageStatus();
+}
+
 function downloadBackup() {
   if (!envelope || !vault || busy) return;
   const blob = new Blob([JSON.stringify(cleanEnvelope(envelope))], {type:'application/json'});
@@ -632,6 +674,7 @@ async function onChangeMaster(event) {
     if (!activeSession(grant.generation)) return;
     key = nextKey;
     envelope = nextRecord;
+    refreshBackupStatus();
     $('masterDialog').close();
     $('masterNew').value = $('masterConfirm').value = '';
     bioUi();
@@ -899,6 +942,8 @@ function attachHandlers() {
   });
 
   $('exportBtn').addEventListener('click',()=>openReauth('export'));
+  $('verifyBackupSettings').addEventListener('click',()=>openInfinity('verifyDialog'));
+  $('persistStorageBtn').addEventListener('click',requestPersistentStorage);
   $('importFile').addEventListener('change',prepareImport);
   $('changeMasterBtn').addEventListener('click',()=>openReauth('master'));
   $('clearClipBtn').addEventListener('click',async()=>{
@@ -1086,7 +1131,7 @@ function selectTab(tab) {
     button.setAttribute('aria-current',active?'page':'false');
   });
   if(tab==='audit')renderAudit();
-  if(tab==='settings')bioUi();else clearSettingsPilot();
+  if(tab==='settings'){bioUi();refreshBackupStatus();refreshStorageStatus();}else clearSettingsPilot();
   if(tab==='auth')renderTotp();
   if(tab==='connect')renderConnect();
   if(tab!=='auth')$('totpList').replaceChildren();
@@ -1358,15 +1403,17 @@ function comparableCode(t) { return [t.name,t.secret,t.algorithm,t.period,t.digi
 async function verifyInfinity(event) {
   event.preventDefault();
   if (!vault || busy || incoming?.kind !== 'verify') return toast(translateText("Сначала выбери файл копии."));
-  const pass = $('verifyPass').value, epoch = infinityEpoch;
+  const pass = $('verifyPass').value, epoch = infinityEpoch, selected = incoming;
   $('verifyPass').value = '';
   setBusy(true);
   try {
-    const {decoded} = await decryptEnvelope(incoming.rec,pass);
-    if (!activeInfinity(epoch) || !$('verifyDialog').open) return;
+    const {decoded} = await decryptEnvelope(selected.rec,pass);
+    if (incoming !== selected || !activeInfinity(epoch) || !$('verifyDialog').open) return;
     const liveCodes = vault.totp || [], backupCodes = decoded.totp || [];
     const matches = matchingRecords(vault.entries,decoded.entries,comparableEntry);
     const codes = matchingRecords(liveCodes,backupCodes,comparableCode);
+    verifiedBackup = sameEnvelope(incoming.rec,envelope) ? envelope : null;
+    refreshBackupStatus();
     infStatus('verifyStatus',formatText("Копия расшифрована и проверена. Записей: {0}; 2FA: {1}. Совпадает с текущим сейфом: {2} из {3} записей; {4} из {5} кодов. Текущий сейф не изменён.",
       [decoded.entries.length,backupCodes.length,matches,vault.entries.length,codes,liveCodes.length]));
   } catch (error) { if (activeInfinity(epoch)) infStatus('verifyStatus',localizedError(error)); }
