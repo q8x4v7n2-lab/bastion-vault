@@ -173,3 +173,21 @@ html.emerald-away .emerald-mascot,.privacy-locked .emerald-mascot{display:none!i
 .emerald-mascot svg{flex:none;overflow:visible}.emerald-mascot path{stroke-linecap:round;stroke-linejoin:round}.em-scan{fill:none;stroke:currentColor;stroke-width:1;opacity:.3}.em-hood{fill:var(--deep,#091410);stroke:currentColor;stroke-width:1.2}.em-face{fill:var(--card,#121c19);stroke:currentColor;stroke-opacity:.35;stroke-width:.7}.em-eyes,.em-hand,.em-code{fill:none;stroke:currentColor;stroke-width:1.3}.em-laptop{fill:var(--deep,#091410);stroke:currentColor;stroke-width:1.1}.em-code{stroke-width:.8}
 @media (prefers-reduced-motion:no-preference){.em-hand-l{animation:emerald-keystroke .42s steps(2,end) infinite alternate}.em-hand-r{animation:emerald-keystroke .42s steps(2,end) -.21s infinite alternate}.em-code,.em-scan{animation:emerald-codepulse 1.5s ease-in-out infinite alternate}.em-eyes{animation:emerald-blink 4s steps(1,end) infinite}}
 @keyframes emerald-keystroke{to{transform:translateY(-2px)}}@keyframes emerald-codepulse{to{opacity:.55}}@keyframes emerald-blink{95%{opacity:.1}}
+
+/* BASTION · Пульт */
+.deadline-lead {padding:.1rem 0 .45rem}
+.deadline-lead h1{margin:.35rem 0 .45rem}
+#deadlineList{margin-top:1rem}
+.deadline-card{display:grid;gap:.45rem;padding:1rem;border:1px solid var(--line);border-radius:1.15rem;background:var(--card)}
+.deadline-card-title{font-size:1.12rem;font-weight:650;word-break:break-word}
+.deadline-due{font-variant-numeric:tabular-nums;color:var(--mint);line-height:1.35}
+.deadline-due[data-overdue=true]{color:var(--warn)}
+.deadline-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.deadline-actions .btn {padding:.5rem;min-width:0;font-size:.88rem}
+.deadline-other{display:flex;flex-wrap:wrap;gap:.5rem}
+.deadline-import {padding:.75rem;border-radius:1rem;border:1px solid var(--line);background:var(--glass);display:grid;gap:.5rem}
+#deadlinePaste textarea{width:100%;margin-bottom:.5rem}
+.deadline-feedback {margin:0;color:var(--muted)}
+#deadlineCandidates button {text-align:left;justify-content:flex-start;white-space:normal;word-break:break-word}
+#deadlineCandidates button {align-items:flex-start;flex-direction:column;gap:.24rem}
+.deadline-context {color:var(--muted);font-weight:400;font-size:.81rem}

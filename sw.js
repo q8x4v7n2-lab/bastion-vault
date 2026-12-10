@@ -1,39 +1,39 @@
 'use strict';
 const ROOT = new URL('./', self.registration.scope);
 const PREFIX = 'bastion-shell/' + encodeURIComponent(ROOT.href) + '/';
-const CACHE=PREFIX+'emerald21-9d564fb1de9247988826';
+const CACHE=PREFIX+'emerald22-a2f9c782793b3cc71ae2';
 const files = [
   [
     "index.html",
-    "sha384-2CG/RhaUrkeGKTRMPJa8OxYAy8Oxd+9XZZbmy7cxQKEFJ5alJMwjxkt6m2q8aUJj"
+    "sha384-ja2RHfgGhUaWlaC2CSGk9vxSfyX3M57zYQRAYzBDmy0DWhPOQK8yFpxCABAQDyr3"
   ],
   [
-    "styles.css?v=210e1",
-    "sha384-lbV5zPHZB/Co92o1r4UGO2DIWKCIhktwwVTe78mhSqWxWP5o621isulE0CSfbKJ0"
+    "styles.css?v=220e1",
+    "sha384-g7gPve6VE3aJACgOxoGxe5o76RLhEqrEHV4evNr2dqiIzQ4+sh9l8SQhp5zyYRwY"
   ],
   [
-    "qr-clean.js?v=210e1",
+    "qr-clean.js?v=220e1",
     "sha384-cp5nixUzmo5NtojWw0v+qABZdsLzvVaQeZzGNchuARElrNSdEAwSnCYRVkdMO2SN"
   ],
   [
-    "qr-encode.js?v=210e1",
+    "qr-encode.js?v=220e1",
     "sha384-WaAD2n6jbmPNLFfehr5R1r9mCVNbK4ItY1vYBGItUzaZya8Crhbr7gywd5c5nfy5"
   ],
   [
-    "locales.js?v=210e1",
+    "locales.js?v=220e1",
     "sha384-6otPVTYA3AnaU6IXvixHaQ9NMcR1bBmHML6+mtqk9PWqryaQqmLWe8obDDWQnO2k"
   ],
   [
-    "app.js?v=210e1",
-    "sha384-s6imzTKodnNoPMwCR+Jqlsv7bwGfba9YJJ1czJHetL5mIR9vEXQS02qh3qdD5j83"
+    "app.js?v=220e1",
+    "sha384-8ySlOkjy+tAVH2VuCnddbfw8/98cnclxKZ68wKOxydFBC7H8IodRYsYg4QXz6K/9"
   ],
   [
-    "vault-worker.js?v=210e1",
+    "vault-worker.js?v=220e1",
     "sha384-FL4ofPHjeWVyd0SYt6CkLMdS5RH7sB4o2Q4sEE4pf4aXtq8wWIhNxLtO2pWT/Clq"
   ],
   [
     "manifest.webmanifest",
-    "sha384-U6K4lW1RWhHB0sETZjTAEtGQy6G9xpFllRzQuSRAdDQpq+O7jS/mRINyfdHxtvrQ"
+    "sha384-yAvEzDj3wTDQjTbxBvkBCaer1MJhCIPQJoK9lHaF+6x3yHXHxhjf/y2Iu655otAv"
   ],
   [
     "icon-192.png",
@@ -48,8 +48,40 @@ const files = [
     "sha384-3gO44p3l2HrSYHJq+P5WUSFya1rhbxkbCvRPHAH9IfEl4NIl+8Ux5Wb76lJsnghE"
   ],
   [
-    "mascot.js?v=210e1",
+    "mascot.js?v=220e1",
     "sha384-WvAksISspFY2NTDcDF652nAwXHKD1V2n+R+DSwd3g95jdrHPqS5iifnldcsj+oA8"
+  ],
+  [
+    "deadline-parse.js?v=220e1",
+    "sha384-z9cQzi2/kmeDhVSt1RnZg9m80UcbYcAUUHLIJG5S588ggvU4TGqERe2tSd+P2OPS"
+  ],
+  [
+    "deadline-ocr.js?v=220e1",
+    "sha384-OWOrDzr9xbpAFFvKOLWbhn4nA8bABaR1wbQJ1cw/XNt2FOJJUgE+D9PCA+13Y2Z6"
+  ],
+  [
+    "deadline-apple.js?v=220e1",
+    "sha384-zjn5RVm9aQxZEPvfWmQ8ta5ylp6osAq7SVKbYvj244bn7EglcCIytCPwG0vSjPbE"
+  ],
+  [
+    "ocr/worker.min.js",
+    "sha384-iUyp1FxLBc4DYaSwxT1/G6elMdSh3vvQffNSmMiySoXDpk2XfS9ZcM4RjPSiqiw3"
+  ],
+  [
+    "ocr/eng.traineddata.gz",
+    "sha384-iDo9sKPRBjQ/JzH0vC2Qs5jWJ9YuThA/Lr/6McJBJh7bvdUOgonzzKAKfOQVOtvj"
+  ],
+  [
+    "ocr/rus.traineddata.gz",
+    "sha384-3svMnTIaaeO2a20JTggbDeh+nlE6tHEY/TXRXvNXm8y0szKPPDi6+iMXn2VVXjKp"
+  ],
+  [
+    "ocr/tesseract-core-lstm.js",
+    "sha384-c1ZBkMYRInNWU6sOqrfVWlEuuJOXK4ha+JrOBZOLcXsXVFK8iIJv3m2ixDxpPuw5"
+  ],
+  [
+    "ocr/tesseract-core-lstm.wasm",
+    "sha384-UJXcn8yiUZXeCWBODFrZcuAbFTskm4qfn/NdIW2g5eHkaepJU1r8qRpIRhKCZD5w"
   ]
 ];
 const shell = new Map(files.map(([name, integrity]) => [new URL(name, ROOT).href, integrity]));

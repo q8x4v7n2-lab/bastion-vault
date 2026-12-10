@@ -1,0 +1,9 @@
+Local OCR dependencies (Apache License 2.0; see LICENSE-APACHE-2.0.txt):
+Tesseract.js 7.0.0, browser worker distribution:
+https://www.npmjs.com/package/tesseract.js/v/7.0.0
+Tesseract.js-core 7.0.0, generic LSTM-only WebAssembly loader and separate WebAssembly binary:
+https://www.npmjs.com/package/tesseract.js-core/v/7.0.0
+English and Russian models from tesseract-ocr/tessdata_fast, release tag 4.1.0, gzip-compressed:
+https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0
+The browser worker's bundled dependency notices are in worker.min.js.LICENSE.txt.
+All runtime dependencies are served from the app origin. No OCR image/text is uploaded.

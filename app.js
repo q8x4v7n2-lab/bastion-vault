@@ -3,7 +3,7 @@
 
 (() => {
 
-// BASTION VAULT 2.1 Emerald test build
+// BASTION VAULT 2.2 Emerald test build
 const FORMAT = 'bastion-vault';
 
 const ITERATIONS = 600_000;
@@ -107,7 +107,7 @@ function stopWorker() {
 function runCrypto(data) {
   return new Promise((resolve,reject)=>{
     if(!worker) {
-      worker=new Worker('./vault-worker.js?v=210e1');
+      worker=new Worker('./vault-worker.js?v=220e1');
       worker.onerror=stopWorker;
       worker.onmessageerror=stopWorker;
       worker.onmessage=({data:{id,error,result}})=>{
@@ -170,6 +170,7 @@ function validVault(value) {
   if (codes !== undefined && (!Array.isArray(codes) || codes.length > 2000 || !codes.every(validTotp) ||
       new Set(codes.map(t => t.id)).size !== codes.length)) return false;
   if (value.historyDays !== undefined && ![0,7,30,90].includes(value.historyDays)) return false;
+  if(value.deadlines!==undefined&&(!Array.isArray(value.deadlines)||value.deadlines.length>500||!value.deadlines.every(validDeadline)||new Set(value.deadlines.map(d=>d.id)).size!==value.deadlines.length))return false;
   const list = value.history;
   return list === undefined || (Array.isArray(list) && list.length <= 1000 &&
     list.every(h => h && validId(h.hid) && Number.isFinite(h.at) && ['change','delete'].includes(h.reason) && validEntry(h.entry)) &&
@@ -1267,6 +1268,7 @@ async function init() {
   document.documentElement.classList.remove('booting');
   attachHandlers();
   attachEmerald();
+  attachDeadlines();
   attachTitan();
   attachInfinity();
   attachEvolution();
@@ -1389,6 +1391,7 @@ const glyphs={
  phone:'M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2M11 19h2',
  grid:'M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h2m5 0v4h-7v3m5 0h2',
  trash:'M3 6h18M6 6l1 15h10l1-15M10 10v7m4-7v7M9 6V3h6v3',
+ image:'M3 4h18v16H3ZM3 16l5-5 4 4 3-3 6 6M16 8h.1',
  note:'M4 3h16v13l-5 5H4ZM15 21v-6h5M8 8h8m-8 4h5',
  save:'M12 2v13m-5-5 5 5 5-5M4 16v5h16v-5',
  restore:'M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5',
@@ -1569,6 +1572,7 @@ function clearDetail(){
  selectedId=null;$('identity').replaceChildren();$('fields').replaceChildren();
 }
 function clearEmerald(){
+ clearDeadlines();
  stopWorker();
  try {pendingTx?.abort();}catch{}
  invalidate();pageStack=[];historyFor=null;clearDetail();
@@ -1656,6 +1660,9 @@ function selectTab(tab,returning=false){
  if(tab==='audit')renderAudit();
  if(tab==='face')bioUi();
  if(tab==='backup')refreshBackupStatus();
+ if(tab==='deadlines')renderDeadlines();
+ if(tab==='vault')$('deadlineHomeLabel').textContent=(vault.deadlines||[]).length?'Сроки и подписки · '+vault.deadlines.length:'Сроки и подписки';
+ if(tab!=='deadlines')$('deadlineList').replaceChildren();
  if(tab==='about'){
   refreshStorageStatus();
   $('offlineStatus').textContent=translateText(navigator.serviceWorker?.controller?'Автономная оболочка активна':'Автономный режим пока не подтверждён');
@@ -2118,6 +2125,182 @@ function tryAutoBio(){
 }
 
 function onePicker(){if(!vault||busy)return;const root=$('onePickerList');root.replaceChildren();for(const e of vault.entries.filter(e=>!e.kind||e.kind==='login')){const b=make('button','btn secondary',e.service);b.type='button';b.onclick=()=>{$('onePicker').close();openOne(e.id);};root.append(b);}if(!root.children.length)root.append(make('p','',translateText(translateText("Нет аккаунтов для входа."))));$('onePicker').showModal();}
+
+let deadlineEditId=null, deadlineSelected=null, deadlineAnalysis=null, deadlineEpoch=0;
+function validDeadlineDate(s) {
+ if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s)||s<'1900-01-01'||s>'2199-12-31')return false;
+ const d=new Date(s+'T00:00:00Z');return Number.isFinite(+d)&&d.toISOString().slice(0,10)===s;
+}
+function validDeadlineZone(s){
+ if(s==='Z')return true;
+ const m=typeof s==='string'&&s.match(/^[+-](\d\d):(\d\d)$/);
+ return !!m&&(+m[1]<14&&+m[2]<60||m[1]==='14'&&m[2]==='00');
+}
+function validDeadline(x){
+ return !!x&&validId(x.id)&&typeof x.title==='string'&&!!x.title.trim()&&x.title.length<=100&&validDeadlineDate(x.date)&&
+  typeof x.time==='string'&&(x.time===''?x.zone==='':/^([01]\d|2[0-3]):[0-5]\d$/.test(x.time)&&validDeadlineZone(x.zone));
+}
+function deadlineLocalZone(date,time){
+ const f=date+'T'+time; const d=new Date(f);
+ if(!Number.isFinite(+d))return '';
+ const z=n=>String(n).padStart(2,'0');
+ if(d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+'T'+z(d.getHours())+':'+z(d.getMinutes())!==f)return '';
+ const off=-d.getTimezoneOffset(),abs=Math.abs(off);
+ return (off<0?'-':'+')+z(Math.floor(abs/60))+':'+z(abs%60);
+}
+function deadlineDescribe(x){
+ const date=x.date.split('-').reverse().join('.');
+ return x.time ? date+' · '+x.time+' · '+(x.zone==='Z'?'UTC':x.zone?'UTC'+x.zone:'пояс устройства, если не изменить') : date+' · время не указано';
+}
+function deadlineFeedback(s){
+ $('deadlineFeedback').textContent=s;
+ $('deadlineFeedback').classList.toggle('hidden',!s);
+}
+function clearDeadlineInput(){
+ deadlineAnalysis?.abort();deadlineAnalysis=null;++deadlineEpoch;deadlineEditId=null;
+ $('deadlineForm').reset();$('deadlinePaste').open=false;
+ $('deadlineImage').value=$('deadlineMail').value='';
+ $('deadlineFound').classList.add('hidden');$('deadlineCandidates').replaceChildren();deadlineFeedback('');
+ for(const id of ['deadlinePickImage','deadlinePickMail','deadlineAnalyze','deadlineSave'])$(id).disabled=false;
+}
+function clearDeadlines(){
+ clearDeadlineInput();deadlineSelected=null;$('deadlineList').replaceChildren();
+ $('deadlineDialog').close();$('deadlineAppleDialog').close();
+ $('deadlineAppleTitle').textContent='';$('deadlineAppleDetails').textContent='';
+}
+function openDeadlineEditor(item){
+ if(!vault||busy)return;
+ clearDeadlineInput();
+ deadlineEditId=item?.id||null;
+ $('deadlineHeading').textContent=item?'Изменить срок':'Новый срок';
+ if(item){
+  $('deadlineTitle').value=item.title;$('deadlineDate').value=item.date;$('deadlineTime').value=item.time;$('deadlineZone').value=item.zone;
+ }
+ $('deadlineDialog').showModal();
+}
+function deadlineCandidates(text){
+ const root=$('deadlineCandidates');root.replaceChildren();
+ let list=[];
+ try{list=globalThis.BastionDeadlineParse.extract(text).slice(0,6);}catch{}
+ for(const obj of list){
+  if(!validDeadlineDate(obj.date))continue;
+  const btn=infButton(deadlineDescribe(obj),()=>{
+   $('deadlineDate').value=obj.date;$('deadlineTime').value=obj.time||'';$('deadlineZone').value=obj.zone||'';
+   root.replaceChildren();$('deadlineFound').classList.add('hidden');
+   deadlineFeedback(obj.time?(obj.zone?'Проверь дату, время и пояс.':'Часовой пояс не найден. Укажи его или подтверди пояс устройства при сохранении.'):'Найдена только дата. Если знаешь точное время, добавь его вручную.');
+   $('deadlineTitle').focus();
+  },'btn secondary full');
+  if(obj.label)btn.append(make('small','deadline-context',obj.label));
+  root.append(btn);
+ }
+ $('deadlineFound').classList.toggle('hidden',!root.childElementCount);
+ deadlineFeedback(root.childElementCount?'Нажми на нужную дату. Ничего ещё не сохранено.':'Не нашёл полную дату с годом. Введи её вручную.');
+}
+async function runDeadlineInput(mode,file){
+ if(!vault||!$('deadlineDialog').open)return;
+ deadlineAnalysis?.abort();const controller=new AbortController();deadlineAnalysis=controller;
+ const attempt=++deadlineEpoch;
+ const active=()=>attempt===deadlineEpoch&&!!vault&&$('deadlineDialog').open&&!document.hidden&&!controller.signal.aborted;
+ $('deadlineFound').classList.add('hidden');$('deadlineCandidates').replaceChildren();
+ for(const id of ['deadlinePickImage','deadlinePickMail','deadlineAnalyze','deadlineSave'])$(id).disabled=true;
+ try{
+  let text;
+  if(mode==='image'){
+   deadlineFeedback('Читаю скриншот на устройстве…');
+   text=await globalThis.BastionDeadlineOCR.read(file,{signal:controller.signal,onProgress:({status,progress})=>{if(active()&&typeof progress==='number'&&/recognizing/i.test(status))deadlineFeedback('Распознаю текст · '+Math.round(progress*100)+'%');}});
+  }else if(mode==='file'){
+   deadlineFeedback('Читаю выбранный файл…');
+   text=await globalThis.BastionDeadlineParse.readTextFile(file);
+  }else text=$('deadlineText').value;
+  if(active()){
+   $('deadlineText').value='';$('deadlinePaste').open=false;
+   deadlineCandidates(String(text||''));
+  }
+ }catch{
+  if(active())deadlineFeedback(mode==='image'?'Не удалось прочитать скрин. Попробуй PNG или JPEG без мелкого размытого текста, либо вставь текст.':'Файл не удалось прочитать. Скопируй текст письма и вставь сюда.');
+ }finally{
+  if(active())for(const id of ['deadlinePickImage','deadlinePickMail','deadlineAnalyze','deadlineSave'])$(id).disabled=false;
+ }
+}
+function renderDeadlines(){
+ const root=$('deadlineList');root.replaceChildren();if(!vault)return;
+ const items=[...(vault.deadlines||[])];
+ const temp=x=>+new Date(x.date+'T'+(x.time||'23:59')+(x.zone||''));
+ items.sort((a,b)=>(temp(a)<Date.now())-(temp(b)<Date.now())||temp(a)-temp(b));
+ $('deadlineHomeLabel').textContent=items.length?'Сроки и подписки · '+items.length:'Сроки и подписки';
+ for(const item of items){
+  const card=make('article','deadline-card');
+  const label=make('div','deadline-card-title',item.title);
+  const due=make('div','deadline-due',deadlineDescribe(item));
+  due.dataset.overdue=String(temp(item)<Date.now());
+  const actions=make('div','deadline-actions');
+  actions.append(infButton('Добавить в iPhone',()=>openAppleDeadline(item),'btn secondary'),infButton('Изменить',()=>openDeadlineEditor(item),'btn secondary'));
+  const remove=infButton('Удалить',async()=>{
+   if(!vault||busy||!confirm('Удалить срок из BASTION? Записи в Календаре или Напоминаниях это не удалит.'))return;
+   if(await evoSave({...vault,deadlines:(vault.deadlines||[]).filter(x=>x.id!==item.id)},'Срок удалён.'))renderDeadlines();
+  },'ghost');
+  remove.setAttribute('aria-label','Удалить срок: '+item.title);
+  card.append(label,due,actions,remove);root.append(card);
+ }
+ if(!items.length)root.append(make('p','pad','Добавь первый срок из письма или скриншота.'));
+}
+function openAppleDeadline(item){
+ if(!vault)return;deadlineSelected=item;
+ $('deadlineAppleTitle').textContent=item.title;$('deadlineAppleDetails').textContent=deadlineDescribe(item);
+ $('deadlineAppleRealTitle').checked=false;
+ $('deadlineCalendarAlert').value='0';$('deadlineCalendarAlert').disabled=!item.time;
+ $('deadlineAppleStatus').textContent='';
+ $('deadlineAppleDialog').showModal();
+}
+function attachDeadlines(){
+ $('deadlineAdd').onclick=()=>openDeadlineEditor();
+ $('deadlineClose').onclick=()=>$('deadlineDialog').close();
+ $('deadlineDialog').addEventListener('close',()=>{if(!$('deadlineDialog').open)clearDeadlineInput();});
+ $('deadlinePickImage').onclick=()=>$('deadlineImage').click();
+ $('deadlinePickMail').onclick=()=>$('deadlineMail').click();
+ for(const [id,mode] of [['deadlineImage','image'],['deadlineMail','file']])$(id).onchange=e=>{
+  const file=e.target.files?.[0];e.target.value='';if(file)runDeadlineInput(mode,file);
+ };
+ $('deadlineAnalyze').onclick=()=>runDeadlineInput('paste');
+ $('deadlineForm').onsubmit=async e=>{
+  e.preventDefault();if(!vault||busy||!$('deadlineDialog').open)return;
+  const title=$('deadlineTitle').value.trim(),date=$('deadlineDate').value,time=$('deadlineTime').value;
+  const typedZone=$('deadlineZone').value.trim().toUpperCase();
+  let zone='';
+  try{if(time)zone=typedZone||BastionDeadlineApple.resolvedOffset(date,time);}
+  catch{return deadlineFeedback('Это местное время неоднозначно или не существует. Укажи точный часовой пояс, например +04:00.');}
+  const item={id:deadlineEditId||crypto.randomUUID(),title,date,time,zone};
+  if(!validDeadline(item))return deadlineFeedback(time?'Проверь дату, время и пояс. Пример пояса: +04:00.':'Проверь название и дату.');
+  if(time&&!typedZone&&!confirm('Сохранить время '+time+' с часовым поясом устройства UTC'+zone+'?'))return;
+  const old=vault.deadlines||[];
+  if(!deadlineEditId&&old.length>=500)return deadlineFeedback('В сейфе уже 500 сроков.');
+  const next=deadlineEditId?old.map(x=>x.id===deadlineEditId?item:x):[...old,item];
+  $('deadlineSave').disabled=true;
+  const saved=await evoSave({...vault,deadlines:next},'Срок сохранён.');
+  if(saved&&vault){$('deadlineDialog').close();renderDeadlines();}
+  $('deadlineSave').disabled=false;
+ };
+ $('deadlineAppleClose').onclick=()=>$('deadlineAppleDialog').close();
+ $('deadlineAppleDialog').addEventListener('close',()=>{if(!$('deadlineAppleDialog').open){deadlineSelected=null;$('deadlineAppleTitle').textContent='';$('deadlineAppleDetails').textContent='';}});
+ const options=()=>({includeTitle:$('deadlineAppleRealTitle').checked,alertDays:Number($('deadlineCalendarAlert').value)});
+ $('deadlineCalendar').onclick=async()=>{
+  if(!deadlineSelected||!vault)return;
+  try{
+   const item=deadlineSelected, opts=options();
+   if(!await BastionDeadlineApple.shareCalendar(item,opts)){
+    if(!vault)return;
+    BastionDeadlineApple.downloadCalendar(item,opts);
+    $('deadlineAppleStatus').textContent='Файл подготовлен. Открой его для добавления в Календарь.';
+   }else if(vault) $('deadlineAppleStatus').textContent='Файл передан. Проверь, что событие добавлено в Календарь.';
+  }catch(e){if(vault&&e?.name!=='AbortError')$('deadlineAppleStatus').textContent='Не удалось передать событие. Проверь дату и время.';}
+ };
+ $('deadlineCopyIos').onclick=()=>{if(vault&&deadlineSelected)copyToClipboard(BastionDeadlineApple.reminderText(deadlineSelected,options()),'Срок');};
+ $('deadlineReminder').onclick=()=>{
+  if(!deadlineSelected||!vault)return;
+  try{location.href=BastionDeadlineApple.reminderURL(deadlineSelected,options());}
+  catch{$('deadlineAppleStatus').textContent='Не удалось открыть «Команды». Проверь настройку и время.';}
+ };
+}
 
 init();
 })();
