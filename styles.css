@@ -165,3 +165,11 @@ dialog .toast {bottom:calc(1.4rem + var(--bottom))}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .name-row{display:flex;align-items:center;gap:.45rem}
 .name-row .accent svg{fill:currentColor}
+
+/* Decorative animation in the web app, not in the iOS status area. */
+.emerald-mascot{display:none;pointer-events:none;user-select:none;justify-content:center;height:34px;margin:-.35rem 0 .25rem;color:var(--mint,#59f5b8)}
+@media (max-width:640px) and (pointer:coarse){.emerald-mascot{display:flex}}
+html.emerald-away .emerald-mascot,.privacy-locked .emerald-mascot{display:none!important}
+.emerald-mascot svg{flex:none;overflow:visible}.emerald-mascot path{stroke-linecap:round;stroke-linejoin:round}.em-scan{fill:none;stroke:currentColor;stroke-width:1;opacity:.3}.em-hood{fill:var(--deep,#091410);stroke:currentColor;stroke-width:1.2}.em-face{fill:var(--card,#121c19);stroke:currentColor;stroke-opacity:.35;stroke-width:.7}.em-eyes,.em-hand,.em-code{fill:none;stroke:currentColor;stroke-width:1.3}.em-laptop{fill:var(--deep,#091410);stroke:currentColor;stroke-width:1.1}.em-code{stroke-width:.8}
+@media (prefers-reduced-motion:no-preference){.em-hand-l{animation:emerald-keystroke .42s steps(2,end) infinite alternate}.em-hand-r{animation:emerald-keystroke .42s steps(2,end) -.21s infinite alternate}.em-code,.em-scan{animation:emerald-codepulse 1.5s ease-in-out infinite alternate}.em-eyes{animation:emerald-blink 4s steps(1,end) infinite}}
+@keyframes emerald-keystroke{to{transform:translateY(-2px)}}@keyframes emerald-codepulse{to{opacity:.55}}@keyframes emerald-blink{95%{opacity:.1}}

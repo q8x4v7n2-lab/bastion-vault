@@ -1,39 +1,39 @@
 'use strict';
 const ROOT = new URL('./', self.registration.scope);
 const PREFIX = 'bastion-shell/' + encodeURIComponent(ROOT.href) + '/';
-const CACHE=PREFIX+'emerald-ed5f1ccefa0f6c4b5765';
+const CACHE=PREFIX+'emerald21-9d564fb1de9247988826';
 const files = [
   [
     "index.html",
-    "sha384-w+7xrXq+wKGyme9YX3w771GLtjPJ4T95JlZQ0711YGoHImW4VGlMaMKhD4rnduON"
+    "sha384-2CG/RhaUrkeGKTRMPJa8OxYAy8Oxd+9XZZbmy7cxQKEFJ5alJMwjxkt6m2q8aUJj"
   ],
   [
-    "styles.css?v=200e1",
-    "sha384-kG3CDPniQTAQgE0jFLoBbHsTzOfvX0GnteIIzlXnliglaqCFEpYYYvnXdri8rnPL"
+    "styles.css?v=210e1",
+    "sha384-lbV5zPHZB/Co92o1r4UGO2DIWKCIhktwwVTe78mhSqWxWP5o621isulE0CSfbKJ0"
   ],
   [
-    "qr-clean.js?v=200e1",
+    "qr-clean.js?v=210e1",
     "sha384-cp5nixUzmo5NtojWw0v+qABZdsLzvVaQeZzGNchuARElrNSdEAwSnCYRVkdMO2SN"
   ],
   [
-    "qr-encode.js?v=200e1",
+    "qr-encode.js?v=210e1",
     "sha384-WaAD2n6jbmPNLFfehr5R1r9mCVNbK4ItY1vYBGItUzaZya8Crhbr7gywd5c5nfy5"
   ],
   [
-    "locales.js?v=200e1",
+    "locales.js?v=210e1",
     "sha384-6otPVTYA3AnaU6IXvixHaQ9NMcR1bBmHML6+mtqk9PWqryaQqmLWe8obDDWQnO2k"
   ],
   [
-    "app.js?v=200e1",
-    "sha384-3F7O0Xnxj/1B4WEikD6ftWXkRcUlYnESIrWJugBQXqjjI3nOGLCprLnslT4FNgzM"
+    "app.js?v=210e1",
+    "sha384-s6imzTKodnNoPMwCR+Jqlsv7bwGfba9YJJ1czJHetL5mIR9vEXQS02qh3qdD5j83"
   ],
   [
-    "vault-worker.js?v=200e1",
-    "sha384-0YNGdYvy9CsrVQjwI7uzc8kyInlwycBtyC3B4BRN6ObQVd678PSvhYFcrftlMQUl"
+    "vault-worker.js?v=210e1",
+    "sha384-FL4ofPHjeWVyd0SYt6CkLMdS5RH7sB4o2Q4sEE4pf4aXtq8wWIhNxLtO2pWT/Clq"
   ],
   [
     "manifest.webmanifest",
-    "sha384-ArE+AbsJKH+tmXz4dbQlZ9btIWfwufHqn3r7h0UzjqNnP5WBmxLo2y6Bm2uu6/4P"
+    "sha384-U6K4lW1RWhHB0sETZjTAEtGQy6G9xpFllRzQuSRAdDQpq+O7jS/mRINyfdHxtvrQ"
   ],
   [
     "icon-192.png",
@@ -46,6 +46,10 @@ const files = [
   [
     "shield.svg",
     "sha384-3gO44p3l2HrSYHJq+P5WUSFya1rhbxkbCvRPHAH9IfEl4NIl+8Ux5Wb76lJsnghE"
+  ],
+  [
+    "mascot.js?v=210e1",
+    "sha384-WvAksISspFY2NTDcDF652nAwXHKD1V2n+R+DSwd3g95jdrHPqS5iifnldcsj+oA8"
   ]
 ];
 const shell = new Map(files.map(([name, integrity]) => [new URL(name, ROOT).href, integrity]));

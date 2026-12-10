@@ -3,13 +3,17 @@
 
 (() => {
 
-// BASTION VAULT 2.0 Emerald test build
+// BASTION VAULT 2.1 Emerald test build
 const FORMAT = 'bastion-vault';
 
 const ITERATIONS = 600_000;
 const DB_NAME = 'bastion-vault-local-v1';
 const STORE_NAME = 'encrypted';
-const RECORD_ID = 'vault-v2';
+const RECORD_ID = 'vault-v3';
+const V2_RECORD_ID = 'vault-v2';
+const PIECE_PREFIX = 'vault-v3/piece/';
+const LOCAL_GROUPS = {entries:'id',trash:'tid',history:'hid',totp:'id'};
+let localIndex = null;
 const AAD = new TextEncoder().encode('BASTION-VAULT/v1');
 // Non-sensitive UI preference; never changes the encrypted vault or Face ID keys.
 const LOCK_PREF = 'bastion-idle-lock-v07';
@@ -20,9 +24,9 @@ function idleLockMinutes() { if(strict())return 1;
 }
 function idleLockMilliseconds() { return idleLockMinutes()*60_000; }
 
-// The legacy size limit applies to the ciphertext field. Allow room for JSON headers.
-const MAX_BACKUP_FILE_BYTES = 16_000_000 + 1024;
-const MAX_BACKUP_BYTES = 16_000_000;
+// Bounds cover ciphertext in base64 and its small JSON header.
+const MAX_BACKUP_BYTES = 64_000_000;
+const MAX_BACKUP_FILE_BYTES = MAX_BACKUP_BYTES + 1024;
 const MAX_PASSWORD_LENGTH = 128;
 let verifiedBackup = null;
 
@@ -75,17 +79,17 @@ function bytesFromBase64(str) {
 const commonFields = ['format','version','iterations','salt','iv','data'];
 const v2Fields = [...commonFields,'keyIv','wrapped','purpose'];
 const fieldsFor = r => r.version===1 ? commonFields : v2Fields;
-function validEnvelope(r) {
-  if(!r || r.format!==FORMAT || ![1,2].includes(r.version) || r.iterations!==ITERATIONS) return false;
+function validEnvelope(r,local=false) {
+  if(!r || r.format!==FORMAT || !(local?[3]:[1,2]).includes(r.version) || r.iterations!==ITERATIONS) return false;
   const fixed=(s,len)=>typeof s==='string' && s.length===4*Math.ceil(len/3) && bytesFromBase64(s).length===len;
   try {
     if(!fixed(r.salt,16)||!fixed(r.iv,12)||typeof r.data!=='string'||r.data.length<24||
-       r.data.length%4!==0||r.data.length>MAX_BACKUP_BYTES||/[^a-zA-Z0-9+/=]/.test(r.data))return false;
-    return r.version===1 || (fixed(r.keyIv,12)&&fixed(r.wrapped,48)&&['vault','sync','transfer'].includes(r.purpose));
+       r.data.length%4!==0||r.data.length>(local?8_000_000:MAX_BACKUP_BYTES)||/[^a-zA-Z0-9+/=]/.test(r.data))return false;
+    return r.version===1 || (fixed(r.keyIv,12)&&fixed(r.wrapped,48)&&(local?r.purpose==='vault':['vault','sync','transfer'].includes(r.purpose)));
   } catch {return false;}
 }
-function cleanEnvelope(r) {
-  if(!validEnvelope(r))throw Error(translateText("Неподдерживаемый или повреждённый формат копии."));
+function cleanEnvelope(r,local=false) {
+  if(!validEnvelope(r,local))throw Error(translateText("Неподдерживаемый или повреждённый формат копии."));
   return Object.fromEntries(fieldsFor(r).map(k=>[k,r[k]]));
 }
 function sameEnvelope(a,b) {
@@ -103,7 +107,7 @@ function stopWorker() {
 function runCrypto(data) {
   return new Promise((resolve,reject)=>{
     if(!worker) {
-      worker=new Worker('./vault-worker.js?v=200e1');
+      worker=new Worker('./vault-worker.js?v=210e1');
       worker.onerror=stopWorker;
       worker.onmessageerror=stopWorker;
       worker.onmessage=({data:{id,error,result}})=>{
@@ -115,8 +119,9 @@ function runCrypto(data) {
       };
     }
     const id=++taskId;
-    worker.postMessage({...data,id});
     jobs.set(id,{resolve,reject});
+    try{worker.postMessage({...data,id});}
+    catch(e){jobs.delete(id);reject(e);}
   });
 }
 async function createEnvelope(value,master,purpose='vault'){
@@ -126,7 +131,13 @@ async function createEnvelope(value,master,purpose='vault'){
   return result;
 }
 async function decryptEnvelope(record,master,wrappingKey) {
-  const result=await runCrypto({op:'open',record:cleanEnvelope(record),master,key:wrappingKey});
+  let result;
+  if(record?.version===3){
+    const generation=sessionGeneration;
+    const rows=await readLocalRows(record);
+    requireSession(generation);
+    result=await runCrypto({op:'local-open',record:cleanEnvelope(record,true),master,key:wrappingKey,rows});
+  }else result=await runCrypto({op:'open',record:cleanEnvelope(record),master,key:wrappingKey});
   if(!validVault(result.decoded))throw Error(translateText('Повреждённые или несовместимые записи.'));
   return result;
 }
@@ -177,7 +188,7 @@ function openDB() {
     request.onblocked = () => reject(new Error(translateText("Другая вкладка блокирует базу.")));
   });
 }
-// Look up Emerald first. Only the legacy record is consulted if Emerald has never been written.
+// Keep legacy v1 and v2 records intact. Prefer v3 unconditionally, even when damaged.
 function readEncrypted() {
   return new Promise((resolve,reject)=>{
     const tx=db.transaction(STORE_NAME,'readonly');
@@ -186,26 +197,93 @@ function readEncrypted() {
       const r=store.get(id);
       r.onerror=()=>reject(r.error);
       r.onsuccess=()=>{
-        if(r.result===undefined) return version===2 ? get('vault',1) : resolve(null);
+        if(r.result===undefined){
+          if(version===2)return get('vault',1);
+          if(version===1)return resolve(null);
+          const orphan=store.getKey(localPieceRange());
+          orphan.onerror=()=>reject(orphan.error);
+          orphan.onsuccess=()=>{if(orphan.result!==undefined)reject(Error(translateText("Повреждён индекс сейфа.")));else get(V2_RECORD_ID,2);};
+          return;
+        }
         try {
-          const record=cleanEnvelope(r.result);
-          if(record.version!==version || (version===2&&record.purpose!=='vault'))throw Error();
+          const record=cleanEnvelope(r.result,version===3);
+          if(record.version!==version || (version>=2&&record.purpose!=='vault'))throw Error();
           resolve(record);
         } catch(e){reject(e);}
       };
     };
-    get(RECORD_ID,2);
+    get(RECORD_ID,3);
   });
 }
+function localPieceRange(){return IDBKeyRange.bound(PIECE_PREFIX,PIECE_PREFIX+'\uffff');}
+function readLocalRows(expected){
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(STORE_NAME,'readonly'), store=tx.objectStore(STORE_NAME);
+    const header=store.get(RECORD_ID);
+    const ids=store.getAllKeys(localPieceRange());
+    const rows=store.getAll(localPieceRange());
+    tx.onabort=()=>reject(tx.error||Error(translateText("Не удалось прочитать данные.")));
+    tx.oncomplete=()=>{
+      if(!sameEnvelope(header.result,expected)||ids.result.length!==rows.result.length)
+        return reject(Error(translateText("Сейф изменился в другой вкладке.")));
+      resolve(ids.result.map((id,i)=>[id.slice(PIECE_PREFIX.length),rows.result[i]]));
+    };
+  });
+}
+function planIndex(next,previous,current){
+  const nextIndex={}, deleted=[], meta={...next};
+  for(const [group,identity] of Object.entries(LOCAL_GROUPS)){
+    delete meta[group];
+    const left=current?.[group]||[], values=previous?.[group]||[];
+    if(left.length!==values.length)throw Error(translateText("Повреждён индекс сейфа."));
+    const seen=new Set(), oldMap=new Map(values.map((value,i)=>[value[identity],{value,ref:left[i]}]));
+    if(oldMap.size!==left.length)throw Error(translateText("Повреждён индекс сейфа."));
+    if(next[group]!==undefined){
+      if(!Array.isArray(next[group]))throw Error(translateText("Несовместимые данные."));
+      nextIndex[group]=next[group].map(value=>{
+        const id=value[identity];
+        if(!validId(id)||seen.has(id))throw Error(translateText("Повреждённые или повторяющиеся записи."));
+        seen.add(id);
+        const old=oldMap.get(id);
+        if(old){
+          oldMap.delete(id);
+          if(old.value===value||JSON.stringify(old.value)===JSON.stringify(value))return old.ref;
+        }
+        // Keep the random slot for edited records; the manifest binds its new IV to this revision.
+        return {p:old?.ref.p||crypto.randomUUID(),value};
+      });
+    }
+    for(const {ref} of oldMap.values())deleted.push(ref.p);
+  }
+  return {localIndex:nextIndex,deleted,meta};
+}
+async function createLocalVault(value,master){
+  if(!validVault(value))throw Error(translateText("Несовместимые данные или превышен лимит."));
+  const plan=planIndex(value,null,null);
+  return {...await runCrypto({op:'local-seal',master,plan}),replace:true,deleted:[]};
+}
+// Export remains portable and backward-compatible within older builds' size caps.
+async function makePortableBackup(){
+  if(!vault||!key||!envelope)throw Error(translateText("Сейф заблокирован."));
+  if(envelope.version===2)return cleanEnvelope(envelope);
+  return cleanEnvelope(await encryptVault(vault,key,envelope));
+}
+function sameVaultSnapshot(a,b){
+  if(Object.is(a,b))return true;
+  if(!a||!b||typeof a!=='object'||typeof b!=='object')return false;
+  if(Array.isArray(a)||Array.isArray(b))
+    return Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((v,i)=>sameVaultSnapshot(v,b[i]));
+  const keys=Object.keys(a).filter(k=>a[k]!==undefined);
+  return keys.length===Object.keys(b).filter(k=>b[k]!==undefined).length&&
+    keys.every(k=>Object.hasOwn(b,k)&&sameVaultSnapshot(a[k],b[k]));
+}
 let pendingTx=null;
-function writeEncrypted(value,expected,canCommit) {
-  const record=cleanEnvelope(value);
-  if(record.version!==2||record.purpose!=='vault')throw Error();
+function writeEncrypted(plan,expected,canCommit) {
+  const record=cleanEnvelope(plan.record,true);
   return new Promise((resolve,reject)=>{
     const tx=db.transaction(STORE_NAME,'readwrite');
     pendingTx=tx;
     const store=tx.objectStore(STORE_NAME);
-    const check=store.get(RECORD_ID);
     let reason;
     function write(previous) {
       if(!canCommit()||!sameEnvelope(previous,expected)){
@@ -213,20 +291,23 @@ function writeEncrypted(value,expected,canCommit) {
         tx.abort();
         return;
       }
-      store.put(record,RECORD_ID);
+      try{
+        if(plan.replace)store.delete(localPieceRange());
+        else for(const token of plan.deleted)store.delete(PIECE_PREFIX+token);
+        for(const [token,sealed] of plan.rows)store.put(sealed,PIECE_PREFIX+token);
+        store.put(record,RECORD_ID);
+      }catch(e){reason=e;tx.abort();}
     }
-    check.onsuccess=()=>{
-      if(check.result!==undefined)write(check.result);
-      else {
-        const legacy=store.get('vault');
-        legacy.onsuccess=()=>write(legacy.result);
-      }
-    };
+    function check(id,next) {
+      const req=store.get(id);
+      req.onsuccess=()=>{if(req.result===undefined&&next)next();else write(req.result);};
+    }
+    check(RECORD_ID,()=>check(V2_RECORD_ID,()=>check('vault')));
     tx.oncomplete=()=>{
       pendingTx=null;
       hasVault=true;
       try{vaultChannel?.postMessage('changed');}catch{}
-      resolve();
+      resolve(record);
     };
     tx.onabort=()=>{pendingTx=null;reject(reason||tx.error||Error(translateText('Не удалось сохранить данные.')));};
   });
@@ -252,11 +333,15 @@ async function persistVault(nextVault) {
   nextVault = evolveHistory(vault, nextVault);
   if (!validVault(nextVault)) throw new Error(translateText("Несовместимая история."));
   nextVault={...nextVault,trash:liveTrash(nextVault)};
-  const updated=await encryptVault(nextVault,currentKey,original);
-  if (!validEnvelope(updated)) throw new Error(translateText("Сейф превышает допустимый размер."));
-  await writeEncrypted(updated, original, () => activeSession(generation) && envelope === original);
+  const incremental=original.version===3&&!!localIndex;
+  if(original.version===3&&!incremental)throw Error(translateText("Повреждён индекс сейфа."));
+  const plan=planIndex(nextVault,incremental?vault:null,incremental?localIndex:null);
+  const updated=await runCrypto({op:'local-seal',record:original,key:currentKey,plan});
+  const committed=await writeEncrypted({...updated,replace:!incremental,deleted:plan.deleted}, original,
+    () => activeSession(generation) && envelope === original);
   requireSession(generation);
-  envelope = updated;
+  envelope = committed;
+  localIndex = updated.localIndex;
   vault = nextVault;invalidate();verifiedBackup=null;
   refreshBackupStatus();
 }
@@ -267,6 +352,7 @@ async function acceptUnlock(record, result, generation, stillActive = () => true
   vault = result.decoded;
   key = result.newKey;
   envelope = record;
+  localIndex = result.localIndex || null;
   verifiedBackup = null;
   showApp();
 }
@@ -319,6 +405,7 @@ function closeDialogs() {
   $('masterNew').value = '';
   $('masterConfirm').value = '';
   pendingImport = null;
+  clearRestorePreview();
 }
 function lockVault(showMessage=true,notify=true){
  if(notify&&vault){
@@ -350,6 +437,7 @@ $('onePickerList').replaceChildren();clearEmerald();
   key = null;
   editingId = null;
   envelope = null;
+  localIndex = null;
   verifiedBackup = null;
   refreshBackupStatus();
   showGate(hasVault ? 'unlock' : 'create');
@@ -457,11 +545,10 @@ async function onCreate(event) {
   setBusy(true,$('createBtn'));
   try {
     if (await readEncrypted()) throw new Error(translateText("Сейф уже создан; перезагрузи приложение."));
-const data={schema:1,entries:[],started:Date.now()};const {record,newKey}=await createEnvelope(data,first);
-
-    await writeEncrypted(record, null, () => activeSession(generation));
+const data={schema:1,entries:[],started:Date.now()};const fresh=await createLocalVault(data,first);
+    const record=await writeEncrypted(fresh, null, () => activeSession(generation));
     if (!activeSession(generation)) { showGate('unlock'); return; }
-    key = newKey;vault = data;envelope = record;
+    key = fresh.newKey;vault = data;envelope = record;localIndex=fresh.localIndex;
     $('newMaster').value = ''; $('confirmMaster').value = '';
     showApp(); toast(translateText("Сейф создан. Сделай резервную копию после добавления записей."));
   } catch(e) {toast(localizedError(e) || translateText("Ошибка создания сейфа."));}
@@ -479,10 +566,11 @@ async function onUnlock(event) {
     const result = await decryptEnvelope(record,pass);
 requireSession(generation);
  if(record.version===1){
-  if(!confirm('Перенести сейф в Emerald? Прежняя версия останется отдельно под старым паролем. Изменения не синхронизируются. Перед переходом сохрани копию в старой версии. Face ID нужно настроить заново.'))return;
-  const fresh=await createEnvelope(result.decoded,pass);
-  await writeEncrypted(fresh.record,record,()=>activeSession(generation));
-  await acceptUnlock(fresh.record,{decoded:result.decoded,newKey:fresh.newKey},generation);
+  const rows=result.decoded.entries, notes=rows.filter(e=>e.kind==='note').length;
+  if(!confirm('Старое хранилище проверено. Записей: '+rows.length+'; защищённых заметок: '+notes+'; кодов 2FA: '+(result.decoded.totp||[]).length+'. Перенести? Старые данные останутся отдельно. Перед переходом сохрани копию в старой версии. Face ID потребуется настроить заново.'))return;
+  const fresh=await createLocalVault(result.decoded,pass);
+  const committed=await writeEncrypted(fresh,record,()=>activeSession(generation));
+  await acceptUnlock(committed,{decoded:result.decoded,newKey:fresh.newKey,localIndex:fresh.localIndex},generation);
  }else await acceptUnlock(record,result,generation);
     toast(translateText("Сейф открыт."));
   } catch(e) {toast(localizedError(e) || translateText("Ошибка разблокировки."));}
@@ -527,14 +615,144 @@ if(!entry||!confirm('Переместить запись в корзину?'))re
   }catch(e){toast(localizedError(e)||translateText("Ошибка удаления."));}finally{setBusy(false);}
 }
 
-// Session-only proof that the selected, decrypted backup exactly matches the current ciphertext.
-// A write, master-password change or lock invalidates this proof; no secret is stored separately.
-function refreshBackupStatus() {refreshReminders();
-  const node = $('backupHealth');
-  if (!node) return;
-  node.textContent = verifiedBackup && envelope && sameEnvelope(verifiedBackup,envelope)
-    ? 'Текущая копия проверена в этом сеансе. / Current backup verified in this session.'
-    : 'Актуальная копия не подтверждена. / Current backup not verified.';
+const proofStorageKey='bastion-emerald-verified-copy-21';
+const maxSealedProofChars=4_000_000;
+const proofAAD=new TextEncoder().encode('BASTION-VAULT/v3/local-backup-verification/status');
+const jsonUTF8 = new TextEncoder();
+let backupProofGeneration=0, backupProofState=null, proofInMemory=null, preparedBackup=null;
+let entryDigests=new WeakMap();
+
+function canonicalBackupJSON(value) {
+  return JSON.stringify(value,(_,v)=>{
+    if(!v || typeof v!=='object' || Array.isArray(v))return v;
+    return Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]]));
+  });
+}
+async function backupDigest(value) {
+  const bytes=jsonUTF8.encode(canonicalBackupJSON(value));
+  try {return base64(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)));}
+  finally {bytes.fill(0);}
+}
+async function changedEntryDigests(entries) {
+  const pairs=[];
+  for(let i=0;i<entries.length;i+=100){
+    await Promise.all(entries.slice(i,i+100).map(async entry=>{
+      let task=entryDigests.get(entry);
+      if(!task){task=backupDigest(entry);entryDigests.set(entry,task);}
+      pairs.push([entry.id,await task]);
+    }));
+  }
+  return pairs;
+}
+function clearPreparedBackup() {
+  if(preparedBackup)URL.revokeObjectURL(preparedBackup.url);
+  preparedBackup=null;
+  $('saveBackupFile').classList.add('hidden');
+}
+function updateBackupBadge(state) {
+  const badge=$('backupBadge');
+  if(!badge)return;
+  badge.classList.toggle('hidden',!vault);
+  const label=state?.current ? translateText('Копия актуальна')
+    : state?.changed ? formatText('Копия устарела · изменений: {0}',[state.changed])
+    : state ? translateText('Копия устарела') : translateText('Копия не проверена');
+  // Keep the decorative SVG prepended by the existing icon renderer.
+  let caption=badge.querySelector('span');
+  if(!caption){for(const node of Array.from(badge.childNodes))if(node.nodeType===3)node.remove();caption=document.createElement('span');badge.append(caption);}
+  caption.textContent=label;
+  badge.setAttribute('aria-label',translateText('Резервная копия')+': '+label);
+}
+function setProofState(state) {
+  backupProofState=state;
+  updateBackupBadge(state);
+  refreshReminders();
+}
+async function readBackupProof(snapshotKey,salt) {
+  if(proofInMemory?.key===snapshotKey)return proofInMemory.proof;
+  let stored;
+  try {stored=JSON.parse(localStorage.getItem(proofStorageKey)||'null');}
+  catch {return null;}
+  if(stored?.salt!==salt || typeof stored.data!=='string' || stored.data.length>maxSealedProofChars ||
+     typeof stored.iv!=='string' || stored.iv.length!==16)return null;
+  let bytes;
+  try {
+    bytes=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytesFromBase64(stored.iv),additionalData:proofAAD},snapshotKey,bytesFromBase64(stored.data)));
+    const proof=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+    if(proof.version!==1||!Number.isFinite(proof.at)||proof.at<=0||proof.at>Date.now()||
+       typeof proof.revision!=='string'||proof.revision.length!==16||
+       (proof.entries!==null&&(!Array.isArray(proof.entries)||proof.entries.length>20_000||
+       !proof.entries.every(r=>Array.isArray(r)&&r.length===2&&validId(r[0])&&typeof r[1]==='string'&&r[1].length===44))))return null;
+    return proof;
+  }catch{return null;}
+  finally {bytes?.fill(0);}
+}
+async function persistSealedProof(proof,snapshotKey,salt,stillActive){
+  const bytes=jsonUTF8.encode(JSON.stringify(proof));
+  const iv=randomBytes(12);
+  try {
+    if(Math.ceil((bytes.length+16)/3)*4>maxSealedProofChars)return false;
+    const sealed=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:proofAAD},snapshotKey,bytes);
+    if(!stillActive())return false;
+    const encoded=JSON.stringify({salt,iv:base64(iv),data:base64(new Uint8Array(sealed))});
+    localStorage.setItem(proofStorageKey,encoded);
+    return localStorage.getItem(proofStorageKey)===encoded;
+  }catch{return false;} // A denied or full localStorage never implies freshness.
+  finally {bytes.fill(0);}
+}
+async function rememberBackupProof(snapshotKey,record,snapshot,stillActive) {
+  const entries=await changedEntryDigests(snapshot.entries);
+  if(!stillActive())return false;
+  // The random nonce identifies the already authenticated manifest revision.
+  const proof={version:1,revision:record.iv,entries,at:Date.now()};
+  let saved=await persistSealedProof(proof,snapshotKey,record.salt,stillActive);
+  if(!saved&&stillActive())saved=await persistSealedProof({...proof,entries:null},snapshotKey,record.salt,stillActive);
+  if(!stillActive())return false;
+  proofInMemory={key:snapshotKey,proof,saved};
+  return true;
+}
+function refreshBackupStatus() {
+  const stamp=++backupProofGeneration;
+  const node=$('backupHealth');
+  if(!node)return;
+  if(preparedBackup?.record!==envelope || !vault)clearPreparedBackup();
+  if(!vault||!key||!envelope){
+    proofInMemory=null;entryDigests=new WeakMap();backupProofState=null;node.textContent='';updateBackupBadge(null);
+    return;
+  }
+  const snapshot=vault,snapshotKey=key,snapshotRecord=envelope;
+  const active=()=>stamp===backupProofGeneration&&vault===snapshot&&key===snapshotKey&&
+     envelope===snapshotRecord&&!document.hidden;
+  setProofState(null);
+  node.textContent=translateText('Актуальная копия не подтверждена.');
+  void (async()=>{
+    try {
+      const proof=await readBackupProof(snapshotKey,snapshotRecord.salt);
+      if(!proof||!active())return;
+      if(proofInMemory?.key!==snapshotKey)proofInMemory={key:snapshotKey,proof,saved:true};
+      const suffix=proofInMemory.saved===false
+        ? ' '+translateText('Отметка доступна только в этом сеансе.') : '';
+      if(proof.revision===snapshotRecord.iv){
+        setProofState({at:proof.at,current:true});
+        node.textContent=translateText('Копия проверена и соответствует текущему сейфу.')+suffix;
+        return;
+      }
+      if(proof.entries===null){
+        setProofState({at:proof.at,current:false});
+        node.textContent=translateText('Копия устарела. Сохрани и проверь свежую копию.')+suffix;
+        return;
+      }
+      const current=new Map(await changedEntryDigests(snapshot.entries));
+      if(!active())return;
+      const before=new Map(proof.entries);
+      let added=0,edited=0,removed=0;
+      for(const [id,digest] of current)if(!before.has(id))added++;else if(before.get(id)!==digest)edited++;
+      for(const id of before.keys())if(!current.has(id))removed++;
+      setProofState({at:proof.at,current:false,changed:added+edited+removed});
+      node.textContent=(added||edited||removed
+        ? formatText('Копия устарела. После проверки: добавлено {0}, изменено {1}, удалено {2} записей.',[added,edited,removed])
+        : translateText('Копия устарела. Изменились другие данные сейфа, например настройки, история или 2FA.'))+suffix;
+    } catch { /* No persisted proof is preferable to a stale or false status. */ }
+  })();
 }
 async function refreshStorageStatus() {
   const node=$('storageHealth'), button=$('persistStorageBtn');
@@ -560,28 +778,51 @@ async function requestPersistentStorage() {
   await refreshStorageStatus();
 }
 
-function downloadBackup() {
+async function downloadBackup() {
   if (!envelope || !vault || busy) return;
-  const blob = new Blob([JSON.stringify(cleanEnvelope(envelope))], {type:'application/json'});
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href=url;a.download=`BASTION-encrypted-${new Date().toISOString().slice(0,10)}.json`;
-  document.body.append(a);a.click();a.remove();if(a.download.startsWith('BASTION-encrypted-')){try{localStorage.setItem(backupKey,JSON.stringify({salt:envelope.salt,at:Date.now()}));}catch{}refreshReminders();}
-  setTimeout(()=>URL.revokeObjectURL(url),30_000);
-  toast(translateText("Создан файл только с зашифрованными данными. Сохрани в надёжном месте."));
+  const generation=sessionGeneration,original=envelope;
+  clearPreparedBackup();setBusy(true,$('exportBtn'));
+  try {
+    const portable=await makePortableBackup();
+    if(!activeSession(generation)||original!==envelope||!vault)return;
+    const blob=new Blob([JSON.stringify(cleanEnvelope(portable))],{type:'application/json'});
+    preparedBackup={record:original,url:URL.createObjectURL(blob)};
+    $('saveBackupFile').classList.remove('hidden');
+    toast(translateText('Копия подготовлена. Нажми «Сохранить файл», затем проверь сохранённый файл.'));
+  }catch(error){if(activeSession(generation))toast(localizedError(error));}
+  finally {setBusy(false,$('exportBtn'));}
 }
-let masterGrant = null, restoreGrant = null;
+function savePreparedBackup() {
+  if(!vault||busy||document.hidden||!preparedBackup||envelope!==preparedBackup.record)return;
+  const a=document.createElement('a');
+  a.href=preparedBackup.url;a.download='BASTION-encrypted-'+new Date().toISOString().slice(0,10)+'.json';
+  document.body.append(a);a.click();a.remove();
+  toast(translateText('После сохранения выбери этот файл в «Проверить файл».'));
+}
+let masterGrant = null, restoreGrant = null, restorePreview=null;
+let restorePreviewTimer;
 function issueGrant() {
   return {generation:sessionGeneration, record:envelope, expires:performance.now() + 120_000};
 }
 function validGrant(grant) {
   return !!grant && activeSession(grant.generation) && grant.record === envelope && performance.now() <= grant.expires;
 }
+function clearRestorePreview() {
+  clearTimeout(restorePreviewTimer);
+  restorePreview=null;
+  $('importReview').classList.add('hidden');
+  $('importSummary').replaceChildren();
+  $('importPasswordStep').classList.remove('hidden');
+}
 function authorizeRestore(record) {
   openReauth('restore');
   ghostPending = () => { restoreGrant = issueGrant(); showImportPrompt(record); };
 }
+function portableVaultFile(record) {
+  return record.version===1 || (record.version===2&&record.purpose==='vault');
+}
 function showImportPrompt(record) {
+  clearRestorePreview();
   pendingImport = record;
   $('importMaster').value = '';
   $('importDialog').showModal();
@@ -590,52 +831,93 @@ async function prepareImport(event) {
   const file = event.target.files?.[0];
   event.target.value = '';
   if (!file || busy || document.hidden) return;
-  if (file.size > MAX_BACKUP_FILE_BYTES) return toast(translateText("Файл слишком большой для этой версии."));
+  if (file.size > MAX_BACKUP_FILE_BYTES) return toast(translateText('Файл слишком большой для этой версии.'));
   const generation = sessionGeneration, original = envelope;
   setBusy(true);
   let record;
-  try { record = cleanEnvelope(JSON.parse(await file.text())); }
-  catch (error) { toast(localizedError(error)); return; }
-  finally { setBusy(false); }
+  try {
+    record=cleanEnvelope(JSON.parse(await file.text()));
+    if(!portableVaultFile(record))throw Error(translateText('Выбери полную копию сейфа, а не файл переноса или изменений.'));
+  }
+  catch (error) {if(activeSession(generation))toast(localizedError(error));return;}
+  finally {setBusy(false);}
   if (!activeSession(generation) || original !== envelope) return;
   if (!vault) {
-    if (hasVault) return toast(translateText("Сначала разблокируй текущий сейф."));
+    if (hasVault) return toast(translateText('Сначала разблокируй текущий сейф.'));
     showImportPrompt(record);
     return;
   }
+  if(verifiedBackup!==original)return toast(translateText('Сначала сохрани и проверь актуальную копию текущего сейфа в этом сеансе.'));
   authorizeRestore(record);
+}
+function restoreAllowed(context) {
+  return activeSession(context.generation) && $('importDialog').open &&
+    pendingImport===context.record && envelope===context.original &&
+    (context.original ? validGrant(context.grant)&&verifiedBackup===context.original : !hasVault);
+}
+function expiredRestore() {
+  clearRestorePreview();
+  $('importDialog').close();
+  toast(translateText('Проверка истекла или текущий сейф изменился. Выбери файл и проверь снова.'));
+}
+function showRestoreCounts(decoded) {
+  const root=$('importSummary');
+  const notes=decoded.entries.filter(e=>e.kind==='note').length;
+  const counts=[
+    ['Записи всего',decoded.entries.length],
+    ['Из них защищённых заметок',notes],
+    ['Коды 2FA',decoded.totp?.length||0],
+    ['Записи в корзине',decoded.trash?.length||0],
+    ['Предыдущие версии в истории',decoded.history?.length||0]
+  ];
+  root.replaceChildren(...counts.map(([label,count])=>make('li','',translateText(label)+': '+count)));
 }
 async function onImport(event) {
   event.preventDefault();
-  if (busy || !pendingImport || !$('importDialog').open) return;
-  const pass = $('importMaster').value, record = pendingImport, original = envelope;
-  const generation = sessionGeneration, grant = restoreGrant;
-  const allowed = () => activeSession(generation) && $('importDialog').open &&
-    pendingImport === record && (original ? validGrant(grant) : !hasVault);
+  if (busy || !pendingImport || restorePreview || !$('importDialog').open) return;
+  const pass = $('importMaster').value;
+  const context={record:pendingImport,original:envelope,generation:sessionGeneration,grant:restoreGrant};
   $('importMaster').value = '';
-  if (!allowed()) {
-    $('importDialog').close();
-    if (vault && activeSession(generation)) authorizeRestore(record);
-    return;
-  }
-  setBusy(true, $('confirmImport'));
+  if(!restoreAllowed(context))return expiredRestore();
+  setBusy(true,$('confirmImport'));
   try {
-if(record.version===2&&record.purpose!=='vault')return toast('Выбери полную копию сейфа.');
- if(original&&(!verifiedBackup||!sameEnvelope(original,verifiedBackup)))return toast('Проверь текущую копию.');
- const result=await decryptEnvelope(record,pass);
-    if (!allowed()) throw new Error(translateText("Сейф изменился или был закрыт. Открой его снова."));
-    if (original && !confirm(translateText("Заменить весь текущий сейф импортированной копией? Убедись, что сохранил прежнюю резервную копию."))) return;
-const fresh=await createEnvelope(result.decoded,pass);
- await writeEncrypted(fresh.record,original,allowed);
- removeBioConfig();
-
-    if (!activeSession(generation)) { showGate('unlock'); return; }
+    const result=await decryptEnvelope(context.record,pass);
+    if(!restoreAllowed(context))return expiredRestore();
+    // Prepare and validate the new encrypted vault, but write nothing until the second tap.
+    const plan=await createLocalVault(result.decoded,pass);
+    if(!restoreAllowed(context))return expiredRestore();
+    restorePreview={context,plan,decoded:result.decoded};
+    const limit=context.grant ? Math.min(120_000,context.grant.expires-performance.now()) : 120_000;
+    restorePreviewTimer=setTimeout(()=>{if($('importDialog').open&&restorePreview?.context===context)expiredRestore();},Math.max(0,limit));
+    $('importSourceType').textContent=translateText(context.record.version===1?'Старая копия BASTION (формат v1)':'Полная копия BASTION (формат v2)');
+    $('importReplaceNote').textContent=translateText(context.original
+      ? 'После подтверждения текущий сейф будет заменён. Твой исходный файл и сохранённая копия не изменятся.'
+      : 'После подтверждения будет создан сейф. Исходный файл останется без изменений.');
+    showRestoreCounts(result.decoded);
+    $('importPasswordStep').classList.add('hidden');
+    $('importReview').classList.remove('hidden');
+    $('applyImport').focus();
+  } catch (error) {if(restoreAllowed(context))toast(localizedError(error));}
+  finally {setBusy(false,$('confirmImport'));}
+}
+async function applyRestore() {
+  const preview=restorePreview;
+  if(busy||!preview)return;
+  const {context,plan,decoded}=preview;
+  const allowed=()=>restorePreview===preview&&restoreAllowed(context);
+  if(!allowed())return expiredRestore();
+  setBusy(true,$('applyImport'));
+  try {
+    const committed=await writeEncrypted(plan,context.original,allowed);
+    removeBioConfig();
+    if(!activeSession(context.generation)){showGate('unlock');return;}
     closeDialogs();
-    restoreGrant = null;
-await acceptUnlock(fresh.record,{decoded:result.decoded,newKey:fresh.newKey},generation);
-    toast(translateText("Зашифрованная копия успешно восстановлена."));
-  } catch (error) { toast(localizedError(error)); }
-  finally { setBusy(false, $('confirmImport')); }
+    restoreGrant=null;
+    clearRestorePreview();
+    await acceptUnlock(committed,{decoded,newKey:plan.newKey,localIndex:plan.localIndex},context.generation);
+    toast(translateText('Копия восстановлена. Настрой быстрый вход заново и проверь новую резервную копию.'));
+  }catch(error){if(activeSession(context.generation))toast(localizedError(error));}
+  finally {setBusy(false,$('applyImport'));}
 }
 async function onChangeMaster(event) {
   event.preventDefault();
@@ -652,14 +934,15 @@ async function onChangeMaster(event) {
   if (first !== second) return toast(translateText("Новые мастер-пароли не совпадают."));
   setBusy(true, $('confirmMasterChange'));
   try {
-const {record:nextRecord,newKey:nextKey}=await createEnvelope(snapshot,first);
-
-    await writeEncrypted(nextRecord, original, allowed);
+const fresh=await createLocalVault(snapshot,first);
+    const nextRecord=await writeEncrypted(fresh,original,allowed);
     removeBioConfig();
     masterGrant = null;
     if (!activeSession(grant.generation)) return;
-    key = nextKey;
+    key = fresh.newKey;
     envelope = nextRecord;
+    localIndex = fresh.localIndex;
+    verifiedBackup=null;
     refreshBackupStatus();
     $('masterDialog').close();
     $('masterNew').value = $('masterConfirm').value = '';
@@ -834,14 +1117,14 @@ async function openWithPasskey(assertion, config, record, stillActive) {
   try {
     raw = new Uint8Array(await crypto.subtle.decrypt(params, wrapping, bytesFromBase64(config.data)));
     if (!stillActive()) throw new Error(translateText("Сейф заблокирован."));
-bytes=raw; const {decoded,newKey}=await decryptEnvelope(record,null,await importVaultKey(bytes));
+bytes=raw; const result=await decryptEnvelope(record,null,await importVaultKey(bytes));
 
     if (!stillActive()) throw new Error(translateText("Сейф заблокирован."));
     const current = bioConfig();
     if (!current || current.data !== config.data || current.iv !== config.iv)
       throw new Error(translateText("Используй мастер-пароль."));
 
-    return {newKey, decoded};
+    return result;
   } finally { raw?.fill(0); bytes?.fill(0); }
 }
 async function unlockBiometric(auto=false) {
@@ -916,6 +1199,8 @@ function attachHandlers() {
   });
 
   $('exportBtn').addEventListener('click',()=>openReauth('export'));
+  $('saveBackupFile').addEventListener('click',savePreparedBackup);
+  $('applyImport').addEventListener('click',applyRestore);
   $('verifyBackupSettings').addEventListener('click',()=>openInfinity('verifyDialog'));
   $('persistStorageBtn').addEventListener('click',requestPersistentStorage);
   $('importFile').addEventListener('change',prepareImport);
@@ -939,14 +1224,14 @@ function attachHandlers() {
     } catch (e) { toast(localizedError(e)); }
   });
   for(const id of ['closeEditor','cancelEditor']) $(id).addEventListener('click',()=>{$('editor').close();$('secret').value='';});
-  for(const id of ['cancelImport','dismissImport']) $(id).addEventListener('click',()=>{pendingImport=null;$('importDialog').close();$('importMaster').value='';});
+  for(const id of ['cancelImport','dismissImport','cancelImportPreview']) $(id).addEventListener('click',()=>{pendingImport=null;restoreGrant=null;clearRestorePreview();$('importDialog').close();$('importMaster').value='';});
   for(const id of ['cancelMaster','dismissMaster']) $(id).addEventListener('click',()=>{$('masterDialog').close();$('masterNew').value='';$('masterConfirm').value='';});
   for(const dialog of [$('editor'),$('importDialog'),$('masterDialog')]) dialog.addEventListener('close',()=>{
     if (dialog.open) return;
     if (dialog === $('editor')) $('secret').value = '';
     if (dialog === $('importDialog')) $('importMaster').value = '';
     if (dialog === $('masterDialog')) $('masterNew').value = $('masterConfirm').value = '';
-    if(dialog===$('importDialog')) { pendingImport = null; restoreGrant = null; }
+    if(dialog===$('importDialog')) { pendingImport = null; restoreGrant = null; clearRestorePreview(); }
     if(dialog===$('masterDialog')) masterGrant = null;
     if(dialog===$('editor')){maskGhost();for(const id of ['service','login','notes','siteUrl'])$(id).value='';}
   });
@@ -1294,23 +1579,16 @@ function clearEmerald(){
  $('brand').classList.remove('hidden');$('backPage').classList.add('hidden');
  $('langSettingsBtn').classList.remove('hidden');$('reminder').classList.add('hidden');
 }
-const backupKey='bastion-emerald-backup';
-function lastExport(){
- try{
-  const c=JSON.parse(localStorage.getItem(backupKey));
-  return envelope&&c?.salt===envelope.salt&&Number.isFinite(c.at)?c.at:0;
- }catch{return 0;}
-}
 function refreshReminders(){
  if(!vault)return;
  const now=today(),due=vault.entries.filter(e=>e.due&&e.due<=now).length;
  dateStamp=now;
- const last=lastExport(),days=prefs().backupDays??7;
+ const last=backupProofState?.at||0,days=prefs().backupDays??7;
  const copyDue=!!(days&&vault.entries.length&&(last?Date.now()-last>=days*day:Date.now()-Number(vault.started||0)>=days*day));
  const msg=due?translateText('Напоминания')+' · '+due:copyDue?translateText('Пора создать резервную копию'):'';
  $('eventsCount').textContent=due?String(due):'';
  $('reminder').textContent=msg;$('reminder').classList.toggle('hidden',!msg);
- $('lastBackup').textContent=last?translateText('Файл создан')+' · '+new Date(last).toLocaleDateString(uiLanguage):translateText('Копия ещё не создана здесь');
+ $('lastBackup').textContent=last?translateText('Последняя проверка')+' · '+new Date(last).toLocaleDateString(uiLanguage):translateText('Нет проверенной копии на этом устройстве');
 }
 function renderEvents(){
  const root=$('eventsList');root.replaceChildren();
@@ -1465,7 +1743,7 @@ function attachEmerald(){
  };
  $('emptyRestore').onclick=()=>$('importFile').click();
  $('restoreFile').onclick=()=>{
-  if(!verifiedBackup||!sameEnvelope(verifiedBackup,envelope))return toast(translateText('Сначала проверь текущую копию.'));
+  if(!verifiedBackup||verifiedBackup!==envelope)return toast(translateText('Сначала сохрани и проверь актуальную копию текущего сейфа в этом сеансе.'));
   $('importFile').click();
  };
  $('homeOne').onclick=onePicker;
@@ -1729,39 +2007,45 @@ function mergeImported(current,source){const entries=[...current.entries],totp=[
 function mergeMessage(m){return formatText("Новых паролей: {0}. Новых 2FA: {1}. Повторов: {2}. Конфликтов (пропущено): {3}.",[m.added,m.addedTotp,m.duplicates,m.conflicts]) ;}
 async function previewMigration(){if(!vault||busy)return;const file=$('migrationFile').files?.[0];$('migrationFile').value='';migration=null;$('migrationCommit').disabled=true;if(!file)return;if(file.size>MAX_BACKUP_BYTES)return toast(translateText("Файл слишком большой."));const epoch=infinityEpoch;setBusy(true);try{const source=migrationEntries(await file.text());if(!activeInfinity(epoch)||!$('migrationDialog').open)return;const m=mergeImported(vault,source);migration={source};$('migrationPreview').textContent=mergeMessage(m)+translateText(" Не поддержано строк: ")+source.skipped+translateText(". Старые записи не изменятся.");$('migrationCommit').disabled=!m.added&&!m.addedTotp;}catch(e){infStatus('migrationPreview',localizedError(e));}finally{setBusy(false);}}
 async function commitMigration(){if(!vault||busy||!migration)return;const m=mergeImported(vault,migration.source);if(!confirm(mergeMessage(m)+translateText(" Добавить в сейф?")))return;setBusy(true);try{await persistVault(m.result);migration=null;$('migrationCommit').disabled=true;renderEntries();infStatus('migrationPreview',translateText("Готово. ")+mergeMessage(m)+translateText(" Удали незашифрованный CSV из «Файлов» и «Недавно удалённых»."));}catch(e){toast(localizedError(e));}finally{setBusy(false);}}
-function downloadInfinity(record,name){const url=URL.createObjectURL(new Blob([JSON.stringify(cleanEnvelope(record))],{type:'application/json'}));const a=make('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();if(a.download.startsWith('BASTION-encrypted-')){try{localStorage.setItem(backupKey,JSON.stringify({salt:envelope.salt,at:Date.now()}));}catch{}refreshReminders();}setTimeout(()=>URL.revokeObjectURL(url),10000);}
+function downloadInfinity(record,name){const url=URL.createObjectURL(new Blob([JSON.stringify(cleanEnvelope(record))],{type:'application/json'}));const a=make('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);}
 async function createTransfer(){if(!vault||busy)return;const epoch=infinityEpoch;setBusy(true);try{const code=Array.from(randomBytes(24),b=>b.toString(16).padStart(2,'0')).join('');const {record}=await createEnvelope(vault,code,'transfer');if(!validEnvelope(record))throw Error(translateText("Файл слишком большой."));if(!activeInfinity(epoch)||!$('transferDialog').open)return;transfer=record;infStatus('transferCode',code);drawInfinityQR(code,$('transferCanvas'));$('transferSave').disabled=false;infStatus('transferStatus',translateText("Сохрани файл и передай его на новый телефон. QR/код передай отдельно. Не фотографируй их без необходимости."));}catch(e){toast(localizedError(e));}finally{setBusy(false);}}
 async function selectEncryptedFile(id,kind){const file=$(id).files?.[0];$(id).value='';if(!vault||busy||!file)return;incoming=null;const epoch=infinityEpoch;const status=kind==='verify'?'verifyStatus':'transferStatus';if(kind==='transfer')$('transferReceive').disabled=true;if(file.size>MAX_BACKUP_FILE_BYTES)return infStatus(status,translateText("Файл слишком большой."));setBusy(true);try{const rec=cleanEnvelope(JSON.parse(await file.text()));if(!activeInfinity(epoch)||!$(kind==='verify'?'verifyDialog':'transferDialog').open)return;incoming={kind,rec};infStatus(status,translateText("Файл выбран. Введи ")+(kind==='verify'?translateText("мастер-пароль копии."):translateText("код переноса.")));if(kind==='transfer')$('transferReceive').disabled=false;}catch(e){infStatus(status,localizedError(e));}finally{setBusy(false);}}
-function matchingRecords(current, backup, fields) {
-  const byId = new Map(backup.map(item => [item.id, item]));
-  return current.filter(item => {
-    const other = byId.get(item.id);
-    return !!other && JSON.stringify(fields(item)) === JSON.stringify(fields(other));
-  }).length;
+function matchingRecords(current,backup) {
+  const byId=new Map(backup.map(item=>[item.id,item]));
+  return current.filter(item=>byId.has(item.id)&&canonicalBackupJSON(item)===canonicalBackupJSON(byId.get(item.id))).length;
 }
-function comparableEntry(e) {
-  return [e.service,e.login,e.password,e.url,e.notes,e.kind || 'login',!!e.ghost,!!e.favorite,
-    e.createdAt ?? null,e.updatedAt ?? null,e.recovery?.email || '',e.recovery?.phone || '',e.recovery?.provider || ''];
-}
-function comparableCode(t) { return [t.name,t.secret,t.algorithm,t.period,t.digits,t.entryId,!!t.ghost]; }
 async function verifyInfinity(event) {
   event.preventDefault();
-  if (!vault || busy || incoming?.kind !== 'verify') return toast(translateText("Сначала выбери файл копии."));
-  const pass = $('verifyPass').value, epoch = infinityEpoch, selected = incoming;
-  $('verifyPass').value = '';
+  if(!vault||busy||incoming?.kind!=='verify')return toast(translateText('Сначала выбери файл копии.'));
+  const pass=$('verifyPass').value,epoch=infinityEpoch,selected=incoming;
+  const snapshot=vault,record=envelope,snapshotKey=key;
+  const active=()=>incoming===selected&&activeInfinity(epoch)&&$('verifyDialog').open&&
+    vault===snapshot&&envelope===record&&key===snapshotKey;
+  $('verifyPass').value='';
   setBusy(true);
   try {
-    const {decoded} = await decryptEnvelope(selected.rec,pass);
-    if (incoming !== selected || !activeInfinity(epoch) || !$('verifyDialog').open) return;
-    const liveCodes = vault.totp || [], backupCodes = decoded.totp || [];
-    const matches = matchingRecords(vault.entries,decoded.entries,comparableEntry);
-    const codes = matchingRecords(liveCodes,backupCodes,comparableCode);
-    verifiedBackup = sameEnvelope(incoming.rec,envelope) ? envelope : null;
+    if(!portableVaultFile(selected.rec))throw Error(translateText('Для проверки выбери полную копию сейфа.'));
+    const {decoded}=await decryptEnvelope(selected.rec,pass);
+    if(!active())return;
+    const matches=matchingRecords(snapshot.entries,decoded.entries);
+    const liveCodes=snapshot.totp||[],backupCodes=decoded.totp||[];
+    const codes=matchingRecords(liveCodes,backupCodes);
+    const sameKey=selected.rec.version===2&&['salt','keyIv','wrapped'].every(k=>selected.rec[k]===record[k]);
+    const exact=sameKey&&sameVaultSnapshot(decoded,snapshot);
+    if(exact) {
+      // The destructive restore guard remains session-only and requires testing an actual file.
+      verifiedBackup=record;
+      try{await rememberBackupProof(snapshotKey,record,snapshot,active);}catch{}
+      if(!active())return;
+    }
     refreshBackupStatus();
-    infStatus('verifyStatus',formatText("Копия расшифрована и проверена. Записей: {0}; 2FA: {1}. Совпадает с текущим сейфом: {2} из {3} записей; {4} из {5} кодов. Текущий сейф не изменён.",
-      [decoded.entries.length,backupCodes.length,matches,vault.entries.length,codes,liveCodes.length]));
-  } catch (error) { if (activeInfinity(epoch)) infStatus('verifyStatus',localizedError(error)); }
-  finally { setBusy(false); }
+    const counts=formatText('Копия расшифрована. Записей: {0}; 2FA: {1}. Совпадает: {2} из {3} записей; {4} из {5} кодов.',
+      [decoded.entries.length,backupCodes.length,matches,snapshot.entries.length,codes,liveCodes.length]);
+    infStatus('verifyStatus',counts+' '+translateText(exact
+      ? 'Копия актуальна. Текущий сейф не изменён.'
+      : 'Файл читается, но это не актуальная копия текущего сейфа. Текущий сейф не изменён.'));
+  } catch (error) {if(active())infStatus('verifyStatus',localizedError(error));}
+  finally {setBusy(false);}
 }
 async function receiveInfinity(e){e.preventDefault();if(!vault||busy||incoming?.kind!=='transfer')return;const pass=$('transferPass').value.trim().toLowerCase();$('transferPass').value='';if(!/^[0-9a-f]{48}$/.test(pass))return toast(translateText("Нужен код из 48 символов."));const epoch=infinityEpoch;setBusy(true);try{const r=await decryptEnvelope(incoming.rec,pass);if(!activeInfinity(epoch)||!$('transferDialog').open)return;const m=!vault.entries.length&&!(vault.totp||[]).length&&!(vault.history||[]).length?{result:r.decoded,added:r.decoded.entries.length,addedTotp:(r.decoded.totp||[]).length,duplicates:0,conflicts:0}:mergeImported(vault,r.decoded);if(!confirm(mergeMessage(m)+translateText(" Добавить в сейф? Существующие записи не будут заменены.")))return;await persistVault(m.result);incoming=null;$('transferReceive').disabled=true;renderEntries();infStatus('transferStatus',translateText("Перенос завершён. ")+mergeMessage(m)+translateText(" Удали временный файл и код."));}catch(err){infStatus('transferStatus',localizedError(err));}finally{setBusy(false);}}
 async function transferQR(){const file=$('transferQRFile').files?.[0];$('transferQRFile').value='';if(!file||!vault||busy||file.size>15e6)return;const epoch=infinityEpoch;let bmp;setBusy(true);try{bmp=await createImageBitmap(file);if(bmp.width*bmp.height>25e6)throw Error(translateText("Изображение слишком большое."));let raw;try{if(window.BarcodeDetector){const a=await new BarcodeDetector({formats:['qr_code']}).detect(bmp);if(a.length===1)raw=a[0].rawValue;}}catch{}if(!raw)raw=decodeCleanQR(bmp);if(!/^[0-9a-f]{48}$/.test(raw||''))throw Error(translateText("QR не распознан. Введи код вручную."));if(activeInfinity(epoch)&&$('transferDialog').open)$('transferPass').value=raw;}catch(e){toast(localizedError(e));}finally{bmp?.close();setBusy(false);}}

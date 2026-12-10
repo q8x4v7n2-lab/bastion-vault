@@ -13,17 +13,19 @@
 <link href="./manifest.webmanifest" rel="manifest">
 <link href="./icon-192.png" rel="apple-touch-icon">
 <link href="./icon-192.png" rel="icon" type="image/png">
-<link integrity="sha384-kG3CDPniQTAQgE0jFLoBbHsTzOfvX0GnteIIzlXnliglaqCFEpYYYvnXdri8rnPL" href="./styles.css?v=200e1" rel="stylesheet">
-<script defer integrity="sha384-cp5nixUzmo5NtojWw0v+qABZdsLzvVaQeZzGNchuARElrNSdEAwSnCYRVkdMO2SN" src="./qr-clean.js?v=200e1"></script>
-<script defer integrity="sha384-WaAD2n6jbmPNLFfehr5R1r9mCVNbK4ItY1vYBGItUzaZya8Crhbr7gywd5c5nfy5" src="./qr-encode.js?v=200e1"></script>
-<script defer integrity="sha384-6otPVTYA3AnaU6IXvixHaQ9NMcR1bBmHML6+mtqk9PWqryaQqmLWe8obDDWQnO2k" src="./locales.js?v=200e1"></script>
-<script defer integrity="sha384-3F7O0Xnxj/1B4WEikD6ftWXkRcUlYnESIrWJugBQXqjjI3nOGLCprLnslT4FNgzM" src="./app.js?v=200e1"></script>
-<title>BASTION VAULT 2.0 · Emerald</title>
+<link integrity="sha384-lbV5zPHZB/Co92o1r4UGO2DIWKCIhktwwVTe78mhSqWxWP5o621isulE0CSfbKJ0" href="./styles.css?v=210e1" rel="stylesheet">
+<script defer integrity="sha384-cp5nixUzmo5NtojWw0v+qABZdsLzvVaQeZzGNchuARElrNSdEAwSnCYRVkdMO2SN" src="./qr-clean.js?v=210e1"></script>
+<script defer integrity="sha384-WaAD2n6jbmPNLFfehr5R1r9mCVNbK4ItY1vYBGItUzaZya8Crhbr7gywd5c5nfy5" src="./qr-encode.js?v=210e1"></script>
+<script defer integrity="sha384-6otPVTYA3AnaU6IXvixHaQ9NMcR1bBmHML6+mtqk9PWqryaQqmLWe8obDDWQnO2k" src="./locales.js?v=210e1"></script>
+<script defer integrity="sha384-s6imzTKodnNoPMwCR+Jqlsv7bwGfba9YJJ1czJHetL5mIR9vEXQS02qh3qdD5j83" src="./app.js?v=210e1"></script>
+<title>BASTION VAULT 2.1 · Emerald</title>
+<script defer integrity="sha384-WvAksISspFY2NTDcDF652nAwXHKD1V2n+R+DSwd3g95jdrHPqS5iifnldcsj+oA8" src="./mascot.js?v=210e1"></script>
 </head>
 <body>
 <p id="startupNotice" role="status">BASTION VAULT · Загрузка. Если сейф не открылся, закрой приложение и открой снова с интернетом.</p>
 <div class="ambient"></div>
 <main class="shell">
+<div class="emerald-mascot" aria-hidden="true"><svg viewBox="0 0 96 34" focusable="false" width="96" height="34"><path class="em-scan" d="M7 10h13m-9 5h9m55 8h13m-8 5h7"/><path class="em-hood" d="M29 24c1-10 5-18 17-18s16 8 17 18Z"/><path class="em-face" d="M36 19c0-5 5-8 10-8s10 3 10 8v3H36Z"/><path class="em-eyes" d="M41 17h2m6 0h2"/><path class="em-laptop" d="M37 21h23l-2 9H39Zm-2 10h27"/><path class="em-hand em-hand-l" d="M37 24l5 3"/><path class="em-hand em-hand-r" d="M55 24l-5 3"/><path class="em-code" d="m45 24-2 1.5 2 1.5m7-3 2 1.5-2 1.5m-4 0 1-3"/></svg></div>
 <header class="topbar">
 <div id="brand"><img alt="" src="./shield.svg" width="32" height="36">BASTION</div>
 <button class="subtle hidden" data-icon="back" id="backPage">Назад</button>
@@ -37,7 +39,7 @@
 <section class="panel language-setup hidden" id="languageSetup"><h1>Язык / Language</h1><p id="languageWelcome">Выберите язык интерфейса / Choose interface language</p><div class="lang-options"><button class="btn secondary" id="systemLanguageBtn" type="button">Язык устройства / Device language</button><button class="btn secondary" id="manualLanguageBtn" type="button">Выбрать вручную / Choose manually</button></div><label class="hidden" for="languageSelect" id="languageSelectLabel">Язык / Language</label><label class="hidden" for="languageSearch" id="languageSearchLabel">Поиск языка / Find language</label><input autocomplete="off" class="hidden" id="languageSearch" placeholder="Русский / English" type="search" spellcheck="false" autocorrect="off"><select class="hidden" id="languageSelect"><option value="ru">Русский</option><option value="en">English</option></select><button class="btn primary full" id="languageContinueBtn" type="button">Продолжить / Continue</button></section><section class="gate" id="gate">
 <div aria-hidden="true" class="hero-shield"><img alt="" src="./shield.svg"></div>
 <div class="hidden" id="createView">
-<div class="eyebrow">EMERALD · 2.0</div><h1>Новый сейф</h1><p class="intro">Данные хранятся на устройстве. После очистки браузера для восстановления понадобится зашифрованная копия.</p>
+<div class="eyebrow">EMERALD · 2.1</div><h1>Новый сейф</h1><p class="intro">Данные хранятся на устройстве. После очистки браузера для восстановления понадобится зашифрованная копия.</p>
 <form autocomplete="off" class="stack" id="createForm">
 <label for="newMaster">Мастер-пароль (минимум 16 символов)</label>
 <input autocapitalize="off" autocomplete="off" id="newMaster" minlength="16" placeholder="Длинная уникальная парольная фраза" required="" spellcheck="false" type="password" autocorrect="off">
@@ -47,7 +49,7 @@
 <label class="checklabel"><input id="betaConsent" type="checkbox" required="" spellcheck="false" autocorrect="off" autocomplete="off"> Только вымышленные данные до независимой проверки</label>
 <button class="btn primary full" id="createBtn" type="submit">Создать зашифрованный сейф</button>
 </form>
-<button id="emptyRestore" class="btn ghost full">Восстановить из копии</button></div>
+<button id="emptyRestore" class="btn ghost full">Перенести из старой копии или восстановить</button></div>
 <div class="hidden" id="unlockView">
 <div class="eyebrow">СЕЙФ ЗАБЛОКИРОВАН</div><h1>BASTION <em>VAULT</em></h1>
 <p class="intro">Тестовая версия Emerald · Только вымышленные данные</p>
@@ -68,6 +70,7 @@
 <div id="entryList" class="group list"></div>
 <button class="btn primary full" id="addBtn"><i data-icon="plus"></i>Добавить запись</button>
 <button id="reminder" class="remind hidden" data-tab="events"></button>
+<button id="backupBadge" class="btn ghost full hidden" data-icon="save" data-tab="backup" type="button">Копия не проверена</button>
 </section>
 <section class="tab-page hidden" id="generatorPage">
 <h1>Генератор</h1>
@@ -161,16 +164,18 @@
 <h1>Резервная копия</h1>
 <p>Сохрани зашифрованный файл отдельно. При очистке браузера или потере телефона можно потерять сейф. Без мастер-пароля копию не открыть.</p>
 <div class="group pad"><strong id="lastBackup"></strong><p id="backupHealth" role="status"></p></div>
-<button id="exportBtn" class="btn primary full" data-icon="save">Создать копию</button>
+<button id="exportBtn" class="btn primary full" data-icon="save">Подготовить копию</button>
+<button id="saveBackupFile" class="btn primary full hidden" data-icon="save" type="button">Сохранить файл</button>
 <button id="verifyBackupSettings" class="btn secondary full">Проверить файл</button>
-<p>Выбери сохранённую копию для сравнения с текущим сейфом. Проверка не заменяет записи.</p>
+<p>Сначала сохрани файл на устройстве, затем выбери его здесь. Только проверка сохранённого файла подтверждает, что копия читается и актуальна.</p>
 <label for="backupDays">Напоминать о копии</label>
 <select id="backupDays"><option value="7">Раз в неделю</option><option value="30">Раз в месяц</option><option value="0">Не напоминать</option></select>
 </section>
-<section class="tab-page hidden" id="restorePage"><h1>Восстановление</h1>
-<p>Замена сейфа возможна только после проверки актуальной копии в этом сеансе. Выбирай полный файл, а не файл переноса или изменений.</p>
+<section class="tab-page hidden" id="restorePage"><h1>Перенос и восстановление</h1>
+<p>Подойдёт полная зашифрованная копия RC1 или Emerald. Сначала BASTION проверит файл и покажет, что из него можно перенести. Ничего не меняется без твоего подтверждения.</p>
+<p>Чтобы защитить текущие записи, сначала сохрани и проверь актуальную копию этого сейфа в текущем сеансе.</p>
 <button class="btn secondary full" data-tab="backup">Резервная копия</button>
-<button class="btn primary full" id="restoreFile">Выбрать файл для восстановления</button></section>
+<button class="btn primary full" id="restoreFile">Выбрать старую или резервную копию</button></section>
 <section class="tab-page hidden" id="trashPage"><h1>Корзина</h1>
 <label for="trashDays">Срок хранения</label><select id="trashDays"><option value="7">7 дней</option><option value="30">30 дней</option><option value="90">90 дней</option></select>
 <p>Записи с истёкшим сроком скрыты и удаляются при следующем сохранении. История и внешние копии хранятся отдельно.</p>
@@ -178,7 +183,7 @@
 <section class="tab-page hidden" id="themePage"><h1>Внешний вид</h1>
 <div class="group"><label class="line">Emerald<input type="radio" name="theme" value="dark" spellcheck="false" autocorrect="off" autocomplete="off"></label><label class="line">Crystal<input type="radio" name="theme" value="light" spellcheck="false" autocorrect="off" autocomplete="off"></label><label class="line">Как в системе<input type="radio" name="theme" value="system" spellcheck="false" autocorrect="off" autocomplete="off"></label></div></section>
 <section class="tab-page hidden" id="aboutPage">
-<h1>BASTION</h1><strong class="accent">2.0 Emerald · Test 1</strong>
+<h1>BASTION</h1><strong class="accent">2.1 Emerald · Test 1</strong>
 <p>Только вымышленные данные до независимой проверки. Записи шифруются на устройстве. Сервер загрузки может видеть IP-адрес. Восстановления мастер-пароля нет.</p>
 <p id="offlineStatus"></p>
 <div class="group"><button class="line" data-icon="info" id="settingsPilot">Помощник настроек</button><button class="line" data-icon="key" id="autofillBtn">Автозаполнение</button></div>
@@ -251,9 +256,17 @@
 
 <dialog class="modal" id="importDialog"><form autocomplete="off" class="modal-inner" id="importForm" method="dialog">
 <div class="modal-header"><h2>Проверка резервной копии</h2><button aria-label="Закрыть" class="icon-button" id="cancelImport" type="button" data-icon="x"></button></div>
-<p>Введи мастер-пароль <strong>импортируемой</strong> копии. Нынешний сейф будет заменён только после успешной проверки и твоего подтверждения.</p>
+<div id="importPasswordStep">
+<p>Шаг 1 из 2. Введи мастер-пароль <strong>импортируемой</strong> копии. Проверка не изменяет текущий сейф.</p>
 <label for="importMaster">Мастер-пароль копии</label><input autocomplete="off" id="importMaster" required="" type="password" spellcheck="false" autocorrect="off">
 <div class="form-buttons"><button class="btn primary" id="confirmImport" type="submit">Проверить копию</button><button class="btn ghost" id="dismissImport" type="button">Отмена</button></div>
+</div>
+<section id="importReview" class="hidden">
+<h3>Шаг 2 из 2. Копия проверена</h3>
+<p id="importSourceType"></p><ul id="importSummary"></ul>
+<p id="importReplaceNote" class="warning"></p>
+<div class="form-buttons"><button class="btn primary" id="applyImport" type="button">Перенести данные</button><button class="btn ghost" id="cancelImportPreview" type="button">Отмена</button></div>
+</section>
 </form></dialog>
 
 <dialog class="modal" id="masterDialog"><form autocomplete="off" class="modal-inner" id="masterForm" method="dialog">
