@@ -1,11 +1,11 @@
 'use strict';
 const ROOT = new URL('./', self.registration.scope);
 const PREFIX = 'bastion-shell/' + encodeURIComponent(ROOT.href) + '/';
-const CACHE=PREFIX+'emerald22-a2f9c782793b3cc71ae2';
+const CACHE=PREFIX+'emerald22-flat-4bf919a9d25a34c0cd37';
 const files = [
   [
     "index.html",
-    "sha384-ja2RHfgGhUaWlaC2CSGk9vxSfyX3M57zYQRAYzBDmy0DWhPOQK8yFpxCABAQDyr3"
+    "sha384-brDnW0SbrpPeCqDjEN2x00oeR1mrbgjZQIVatRCMJClXohBWqZUHH8J+g/Z1wQTJ"
   ],
   [
     "styles.css?v=220e1",
@@ -56,31 +56,31 @@ const files = [
     "sha384-z9cQzi2/kmeDhVSt1RnZg9m80UcbYcAUUHLIJG5S588ggvU4TGqERe2tSd+P2OPS"
   ],
   [
-    "deadline-ocr.js?v=220e1",
-    "sha384-OWOrDzr9xbpAFFvKOLWbhn4nA8bABaR1wbQJ1cw/XNt2FOJJUgE+D9PCA+13Y2Z6"
+    "deadline-ocr.js?v=220e2",
+    "sha384-NzM+hyQufcN1M0XhIllbiu8jHPAP7NZE+JavGYNDY5iM0wMcJ47MTkTxptgfdrA7"
   ],
   [
     "deadline-apple.js?v=220e1",
     "sha384-zjn5RVm9aQxZEPvfWmQ8ta5ylp6osAq7SVKbYvj244bn7EglcCIytCPwG0vSjPbE"
   ],
   [
-    "ocr/worker.min.js",
+    "worker.min.js",
     "sha384-iUyp1FxLBc4DYaSwxT1/G6elMdSh3vvQffNSmMiySoXDpk2XfS9ZcM4RjPSiqiw3"
   ],
   [
-    "ocr/eng.traineddata.gz",
+    "eng.traineddata.gz",
     "sha384-iDo9sKPRBjQ/JzH0vC2Qs5jWJ9YuThA/Lr/6McJBJh7bvdUOgonzzKAKfOQVOtvj"
   ],
   [
-    "ocr/rus.traineddata.gz",
+    "rus.traineddata.gz",
     "sha384-3svMnTIaaeO2a20JTggbDeh+nlE6tHEY/TXRXvNXm8y0szKPPDi6+iMXn2VVXjKp"
   ],
   [
-    "ocr/tesseract-core-lstm.js",
+    "tesseract-core-lstm.js",
     "sha384-c1ZBkMYRInNWU6sOqrfVWlEuuJOXK4ha+JrOBZOLcXsXVFK8iIJv3m2ixDxpPuw5"
   ],
   [
-    "ocr/tesseract-core-lstm.wasm",
+    "tesseract-core-lstm.wasm",
     "sha384-UJXcn8yiUZXeCWBODFrZcuAbFTskm4qfn/NdIW2g5eHkaepJU1r8qRpIRhKCZD5w"
   ]
 ];

@@ -1,7 +1,7 @@
 'use strict';
 // BASTION OCR: self-hosted Tesseract worker, no screenshot upload or persistence.
 (() => {
-  const sources = new URL('./ocr/', document.currentScript.src);
+  const sources = new URL('./', document.currentScript.src);
   const maxBytes = 15 * 1024 * 1024;
   const maxInputPixels = 32_000_000;
   const allowedTypes = new Set(['image/png','image/jpeg','image/webp','image/heic','image/heif']);
