@@ -1,27 +1,28 @@
+
 'use strict';
 
 (() => {
 
-// BASTION VAULT 1.0.0-rc.1. Local encrypted storage, compatible with the v1 envelope.
+// BASTION VAULT 2.0 Emerald test build
 const FORMAT = 'bastion-vault';
-const VERSION = 1;
+
 const ITERATIONS = 600_000;
 const DB_NAME = 'bastion-vault-local-v1';
 const STORE_NAME = 'encrypted';
-const RECORD_ID = 'vault';
+const RECORD_ID = 'vault-v2';
 const AAD = new TextEncoder().encode('BASTION-VAULT/v1');
 // Non-sensitive UI preference; never changes the encrypted vault or Face ID keys.
 const LOCK_PREF = 'bastion-idle-lock-v07';
 const LOCK_CHOICES = [0, 1, 5, 15];
-function idleLockMinutes() {
+function idleLockMinutes() { if(strict())return 1;
   try { const saved=localStorage.getItem(LOCK_PREF); if(saved===null)return 5; const n=Number(saved); return LOCK_CHOICES.includes(n) ? n : 5; }
   catch { return 5; }
 }
 function idleLockMilliseconds() { return idleLockMinutes()*60_000; }
 
 // The legacy size limit applies to the ciphertext field. Allow room for JSON headers.
-const MAX_BACKUP_FILE_BYTES = 8_000_000 + 1024;
-const MAX_BACKUP_BYTES = 8_000_000;
+const MAX_BACKUP_FILE_BYTES = 16_000_000 + 1024;
+const MAX_BACKUP_BYTES = 16_000_000;
 const MAX_PASSWORD_LENGTH = 128;
 let verifiedBackup = null;
 
@@ -48,7 +49,7 @@ let toastTimer;
 
 function toast(message) {
   if (document.hidden) return;
-  const node = $('toast');
+  const node = $('toast'); (Array.from(document.querySelectorAll('dialog[open]')).pop()||document.querySelector('main')).append(node);
   node.textContent = message;
   node.classList.remove('hidden');
   clearTimeout(toastTimer);
@@ -71,27 +72,70 @@ function bytesFromBase64(str) {
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return bytes;
 }
-const envelopeFields = ['format', 'version', 'iterations', 'salt', 'iv', 'data'];
-function validEnvelope(value) {
-  if (!value || value.format !== FORMAT || value.version !== VERSION || value.iterations !== ITERATIONS ||
-      typeof value.salt !== 'string' || value.salt.length !== 24 ||
-      typeof value.iv !== 'string' || value.iv.length !== 16 ||
-      typeof value.data !== 'string' || value.data.length < 24 || value.data.length > MAX_BACKUP_BYTES) return false;
+const commonFields = ['format','version','iterations','salt','iv','data'];
+const v2Fields = [...commonFields,'keyIv','wrapped','purpose'];
+const fieldsFor = r => r.version===1 ? commonFields : v2Fields;
+function validEnvelope(r) {
+  if(!r || r.format!==FORMAT || ![1,2].includes(r.version) || r.iterations!==ITERATIONS) return false;
+  const fixed=(s,len)=>typeof s==='string' && s.length===4*Math.ceil(len/3) && bytesFromBase64(s).length===len;
   try {
-    return bytesFromBase64(value.salt).length === 16 && bytesFromBase64(value.iv).length === 12 &&
-      bytesFromBase64(value.data).length >= 17;
-  } catch { return false; }
+    if(!fixed(r.salt,16)||!fixed(r.iv,12)||typeof r.data!=='string'||r.data.length<24||
+       r.data.length%4!==0||r.data.length>MAX_BACKUP_BYTES||/[^a-zA-Z0-9+/=]/.test(r.data))return false;
+    return r.version===1 || (fixed(r.keyIv,12)&&fixed(r.wrapped,48)&&['vault','sync','transfer'].includes(r.purpose));
+  } catch {return false;}
 }
-function cleanEnvelope(value) {
-  if (!validEnvelope(value)) throw new Error(translateText("Неподдерживаемый или повреждённый формат копии."));
-  // Only the public v1 header and authenticated ciphertext go to disk or into a download.
-  return Object.fromEntries(envelopeFields.map(field => [field, value[field]]));
+function cleanEnvelope(r) {
+  if(!validEnvelope(r))throw Error(translateText("Неподдерживаемый или повреждённый формат копии."));
+  return Object.fromEntries(fieldsFor(r).map(k=>[k,r[k]]));
 }
-function sameEnvelope(a, b) {
-  if (a == null || b == null) return a == null && b == null;
-  return envelopeFields.every(field => a[field] === b[field]);
+function sameEnvelope(a,b) {
+  if(a==null || b==null)return a==null && b==null;
+  return fieldsFor(a).every(k=>a[k]===b[k]);
 }
+let worker, taskId=0;
+const jobs=new Map();
+function stopWorker() {
+  worker?.terminate();
+  worker=null;
+  for(const task of jobs.values())task.reject(Error(translateText("Сейф заблокирован.")));
+  jobs.clear();
+}
+function runCrypto(data) {
+  return new Promise((resolve,reject)=>{
+    if(!worker) {
+      worker=new Worker('./vault-worker.js?v=200e1');
+      worker.onerror=stopWorker;
+      worker.onmessageerror=stopWorker;
+      worker.onmessage=({data:{id,error,result}})=>{
+        const job=jobs.get(id);
+        if(!job)return;
+        jobs.delete(id);
+        if(error) job.reject(Error(translateText(error==='size'?'Сейф превышает допустимый размер.':'Неверный пароль либо повреждённые данные.')));
+        else job.resolve(result);
+      };
+    }
+    const id=++taskId;
+    worker.postMessage({...data,id});
+    jobs.set(id,{resolve,reject});
+  });
+}
+async function createEnvelope(value,master,purpose='vault'){
+  if(!validVault(value))throw Error(translateText('Несовместимые данные или превышен лимит.'));
+  const result=await runCrypto({op:'fresh',value,master,purpose});
+  result.record=cleanEnvelope(result.record);
+  return result;
+}
+async function decryptEnvelope(record,master,wrappingKey) {
+  const result=await runCrypto({op:'open',record:cleanEnvelope(record),master,key:wrappingKey});
+  if(!validVault(result.decoded))throw Error(translateText('Повреждённые или несовместимые записи.'));
+  return result;
+}
+function encryptVault(value,key,record,purpose='vault') {
+  return runCrypto({op:'seal',value,key,record,purpose});
+}
+
 function validEntry(entry) {
+ if(!entry||entry.category!==undefined&&(typeof entry.category!=='string'||entry.category.length>60)||entry.tint!==undefined&&!['','0','1','2','3','4'].includes(entry.tint)||entry.due!==undefined&&(typeof entry.due!=='string'||entry.due.length>10)||entry.pin!==undefined&&typeof entry.pin!=='boolean')return false;
   if (!entry || !validId(entry.id) || !['service','login','password','url','notes'].every((name,index) =>
     typeof entry[name] === 'string' && entry[name].length <= [100,200,1024,1000,3000][index])) return false;
   if (entry.kind !== undefined && (typeof entry.kind !== 'string' || !Object.hasOwn(EVO_KINDS, entry.kind))) return false;
@@ -106,7 +150,10 @@ function validId(value) { return typeof value === 'string' && value.length > 0 &
 function validVault(value) {
   if (!value || value.schema !== 1 || !Array.isArray(value.entries) || value.entries.length > 20_000 ||
       !value.entries.every(validEntry) || new Set(value.entries.map(e => e.id)).size !== value.entries.length) return false;
-  const step = value.oneProgress;
+  if(value.trash!==undefined&&(!Array.isArray(value.trash)||!value.trash.every(t=>t&&validId(t.tid)&&Number.isFinite(t.at)&&validEntry(t.entry))))return false;
+ const pref=value.preferences;
+ if(pref!==undefined&&(!pref||![undefined,5,10,15].includes(pref.revealTime)||![undefined,7,30,90].includes(pref.trashDays)||![undefined,0,7,30].includes(pref.backupDays)))return false;
+ const step = value.oneProgress;
   if (step !== undefined && (!step || !validId(step.id) || ![0,1,2,3].includes(step.step))) return false;
   const codes = value.totp;
   if (codes !== undefined && (!Array.isArray(codes) || codes.length > 2000 || !codes.every(validTotp) ||
@@ -130,41 +177,61 @@ function openDB() {
     request.onblocked = () => reject(new Error(translateText("Другая вкладка блокирует базу.")));
   });
 }
+// Look up Emerald first. Only the legacy record is consulted if Emerald has never been written.
 function readEncrypted() {
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readonly');
-    const request = tx.objectStore(STORE_NAME).get(RECORD_ID);
-    request.onsuccess = () => {
-      try { resolve(request.result === undefined ? null : cleanEnvelope(request.result)); }
-      catch (error) { reject(error); }
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(STORE_NAME,'readonly');
+    const store=tx.objectStore(STORE_NAME);
+    const get=(id,version)=>{
+      const r=store.get(id);
+      r.onerror=()=>reject(r.error);
+      r.onsuccess=()=>{
+        if(r.result===undefined) return version===2 ? get('vault',1) : resolve(null);
+        try {
+          const record=cleanEnvelope(r.result);
+          if(record.version!==version || (version===2&&record.purpose!=='vault'))throw Error();
+          resolve(record);
+        } catch(e){reject(e);}
+      };
     };
-    request.onerror = () => reject(request.error);
+    get(RECORD_ID,2);
   });
 }
-function writeEncrypted(value, expected, canCommit) {
-  const record = cleanEnvelope(value);
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    const store = tx.objectStore(STORE_NAME);
+let pendingTx=null;
+function writeEncrypted(value,expected,canCommit) {
+  const record=cleanEnvelope(value);
+  if(record.version!==2||record.purpose!=='vault')throw Error();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(STORE_NAME,'readwrite');
+    pendingTx=tx;
+    const store=tx.objectStore(STORE_NAME);
+    const check=store.get(RECORD_ID);
     let reason;
-    const read = store.get(RECORD_ID);
-    read.onsuccess = () => {
-      if (!canCommit() || !sameEnvelope(read.result, expected)) {
-        reason = new Error(translateText("Сейф изменился или был закрыт. Открой его снова."));
+    function write(previous) {
+      if(!canCommit()||!sameEnvelope(previous,expected)){
+        reason=Error(translateText("Сейф изменился или был закрыт. Открой его снова."));
         tx.abort();
         return;
       }
-      store.put(record, RECORD_ID);
+      store.put(record,RECORD_ID);
+    }
+    check.onsuccess=()=>{
+      if(check.result!==undefined)write(check.result);
+      else {
+        const legacy=store.get('vault');
+        legacy.onsuccess=()=>write(legacy.result);
+      }
     };
-    tx.oncomplete = () => {
-      hasVault = true;
-      // Other windows read their own database. The signal contains no vault data.
-      try { vaultChannel?.postMessage('changed'); } catch { /* Saving already succeeded. */ }
+    tx.oncomplete=()=>{
+      pendingTx=null;
+      hasVault=true;
+      try{vaultChannel?.postMessage('changed');}catch{}
       resolve();
     };
-    tx.onabort = tx.onerror = () => reject(reason || tx.error || new Error(translateText("Не удалось сохранить данные.")));
+    tx.onabort=()=>{pendingTx=null;reject(reason||tx.error||Error(translateText('Не удалось сохранить данные.')));};
   });
 }
+
 async function deriveKeyBytes(master, salt, iterations = ITERATIONS) {
   const encoded = new TextEncoder().encode(master);
   try {
@@ -176,38 +243,7 @@ async function deriveKeyBytes(master, salt, iterations = ITERATIONS) {
 function importVaultKey(bytes) {
   return crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['encrypt', 'decrypt']);
 }
-async function deriveKey(master, salt, iterations = ITERATIONS) {
-  const bytes = await deriveKeyBytes(master, salt, iterations);
-  try { return await importVaultKey(bytes); }
-  finally { bytes.fill(0); }
-}
-async function encryptVault(currentVault, currentKey, salt) {
-  const iv = randomBytes(12);
-  const plaintext = new TextEncoder().encode(JSON.stringify(currentVault));
-  try {
-    const sealed = await crypto.subtle.encrypt({name:'AES-GCM', iv, additionalData:AAD, tagLength:128}, currentKey, plaintext);
-    return {format:FORMAT, version:VERSION, iterations:ITERATIONS, salt:base64(salt), iv:base64(iv), data:base64(new Uint8Array(sealed))};
-  } finally { plaintext.fill(0); }
-}
-async function decryptWithKey(record, currentKey) {
-  if (!validEnvelope(record)) throw new Error(translateText("Неподдерживаемый или повреждённый формат копии."));
-  let plaintext;
-  try {
-    plaintext = new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM', iv:bytesFromBase64(record.iv),
-      additionalData:AAD, tagLength:128}, currentKey, bytesFromBase64(record.data)));
-  } catch { throw new Error(translateText("Неверный пароль либо повреждённые данные.")); }
-  let decoded;
-  try { decoded = JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(plaintext)); }
-  catch { throw new Error(translateText("Повреждённое содержимое сейфа.")); }
-  finally { plaintext.fill(0); }
-  if (!validVault(decoded)) throw new Error(translateText("Повреждённые или несовместимые записи."));
-  return decoded;
-}
-async function decryptEnvelope(record, master) {
-  if (!validEnvelope(record)) throw new Error(translateText("Неподдерживаемый или повреждённый формат копии."));
-  const newKey = await deriveKey(master, bytesFromBase64(record.salt), record.iterations);
-  return {decoded:await decryptWithKey(record, newKey), newKey};
-}
+
 async function persistVault(nextVault) {
   const generation = sessionGeneration, original = envelope, currentKey = key;
   if (!currentKey || !original) throw new Error(translateText("Сейф заблокирован."));
@@ -215,12 +251,13 @@ async function persistVault(nextVault) {
   if (!validVault(nextVault)) throw new Error(translateText("Несовместимые данные или превышен лимит."));
   nextVault = evolveHistory(vault, nextVault);
   if (!validVault(nextVault)) throw new Error(translateText("Несовместимая история."));
-  const updated = await encryptVault(nextVault, currentKey, bytesFromBase64(original.salt));
+  nextVault={...nextVault,trash:liveTrash(nextVault)};
+  const updated=await encryptVault(nextVault,currentKey,original);
   if (!validEnvelope(updated)) throw new Error(translateText("Сейф превышает допустимый размер."));
   await writeEncrypted(updated, original, () => activeSession(generation) && envelope === original);
   requireSession(generation);
   envelope = updated;
-  vault = nextVault;
+  vault = nextVault;invalidate();verifiedBackup=null;
   refreshBackupStatus();
 }
 async function acceptUnlock(record, result, generation, stillActive = () => true) {
@@ -268,7 +305,7 @@ function showApp() {
   lastActivity = Date.now();
   renderEntries();
   bioUi();
-  selectTab('home');
+invalidate();resetFilters();selectTab('vault');
   refreshBackupStatus();
 }
 function closeDialogs() {
@@ -283,27 +320,30 @@ function closeDialogs() {
   $('masterConfirm').value = '';
   pendingImport = null;
 }
-function lockVault(showMessage = true) {
+function lockVault(showMessage=true,notify=true){
+ if(notify&&vault){
+  try{vaultChannel?.postMessage('lock');}catch{}
+  try{localStorage.setItem('bastion-emerald-lock',crypto.randomUUID());}catch{}
+ }
   ++sessionGeneration;
   cancelAutoRequest();
   clearTimeout(toastTimer);
   $('toast').textContent = '';
   $('toast').classList.add('hidden');
   if ($('onePicker').open) $('onePicker').close();
-  $('onePickerList').replaceChildren(); $('homeSearch').value='';
+$('onePickerList').replaceChildren();clearEmerald();
   resetBioSetup();
   clearTitan();
   clearInfinity();
   clearEvolution();
   closeDialogs();
   $('entryList').replaceChildren();
-  $('auditPanel').replaceChildren();
-  $('auditPanel').classList.add('hidden');
+
   $('search').value = '';
   for (const id of ['service','login','notes','siteUrl','generatedOutput']) $(id).value='';
   $('entryHistory').textContent='';
   $('dnaEntry').replaceChildren();
-  $('homeAuthCount').textContent = $('homeVaultCount').textContent = $('count').textContent = '';
+
   masterGrant = null;
   restoreGrant = null;
   vault = null;
@@ -347,48 +387,7 @@ function ensureHttps(raw) {
   if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password) throw new Error(translateText("Разрешены только HTTPS-ссылки без логина в адресе."));
   return parsed.href;
 }
-function renderEntries() {
-  if (!vault) return;
-  $('count').textContent = String(vault.entries.length);
-  refreshHome();
-  const root = $('entryList');
-  root.replaceChildren();
-  const needle = $('search').value.trim().toLocaleLowerCase('ru');
-  const onlyFavorites = $('favoritesOnly').checked;
-  const kindFilter=$('vaultKindFilter').value;
-  const filtered = [...vault.entries].filter(item => `${item.service} ${item.ghost?'':item.login}`.toLocaleLowerCase('ru').includes(needle) && (!onlyFavorites || item.favorite === true) && (kindFilter==='all'||(item.kind||'login')===kindFilter))
-    .sort((a,b) => Number(b.favorite === true)-Number(a.favorite === true) || a.service.localeCompare(b.service, uiLanguage));
-  if (filtered.length === 0) {
-    const empty = make('div','empty');
-    empty.append(make('strong','',vault.entries.length ? translateText("Ничего не найдено") : translateText("Здесь появятся твои аккаунты")));
-    empty.append(document.createTextNode(vault.entries.length ? translateText("Попробуй другой запрос.") : translateText("Нажми «Добавить запись», чтобы создать первую зашифрованную запись.")));
-    root.append(empty);  return;
-  }
-  for (const item of filtered) {
-    const row = make('article','entry');
-    const mark = make('div','entry-mark',getInitial(item.service));
-    const body = make('div','entry-body');
-    body.append(make('div','entry-title',item.service+(item.ghost?' · 🔒':'')+(item.kind&&item.kind!=='login'?' · '+translateText(EVO_KINDS[item.kind][0]):'')));
-    body.append(make('div','entry-login',item.ghost?translateText("Скрытая запись"):(item.login || translateText("Логин не указан"))));
-    const actions = make('div','entry-buttons');
-    const star = make('button','btn ghost small favorite-btn',item.favorite === true ? '★' : '☆');
-    star.type = 'button'; star.title = item.favorite === true ? translateText(translateText("Убрать из избранного")) : translateText(translateText("В избранное"));
-    star.setAttribute('aria-label', star.title);
-    star.setAttribute('aria-pressed',String(item.favorite === true));
-    star.addEventListener('click',()=>toggleFavorite(item.id));
-    const loginCopy = make('button','btn ghost small','@');
-    loginCopy.type='button';loginCopy.title=translateText(translateText("Копировать логин"));loginCopy.setAttribute('aria-label',loginCopy.title);
-    loginCopy.disabled=!item.login;
-    loginCopy.addEventListener('click',()=>ghostCopy(item.id,'login'));
-    const copy = make('button','btn secondary small',translateText("Копия"));
-    copy.type = 'button'; copy.title = translateText("Копировать пароль");
-    copy.addEventListener('click', () => ghostCopy(item.id,'password'));
-    const edit = make('button','btn ghost small',translateText("Открыть"));
-    edit.type = 'button'; edit.addEventListener('click', () => openEditor(item.id));
-    const one=infButton(translateText("Войти"),()=>openOne(item.id),"ghost small");one.classList.toggle('hidden',!!item.kind&&item.kind!=="login"); actions.append(star,loginCopy,copy,edit,one); row.append(mark,body,actions);root.append(row);
-    
-  }
-}
+
 async function toggleFavorite(id) {
   if (!vault || busy) return;
   const current = vault.entries.find(e=>e.id===id);
@@ -407,13 +406,13 @@ function randomIndex(max) {
   do { crypto.getRandomValues(x); } while (x[0] >= maxValue);
   return x[0] % max;
 }
-function generatePassword(len, allowSymbols) {
+function generatePassword(len, allowSymbols,opts) {
   if (!Number.isInteger(len) || len < 12 || len > MAX_PASSWORD_LENGTH) {
     throw new Error(translateText("Длина пароля должна быть от 12 до 128 символов."));
   }
   const groups = ['abcdefghijkmnopqrstuvwxyz','ABCDEFGHJKLMNPQRSTUVWXYZ','23456789'];
   if (allowSymbols) groups.push('!@#$%^&*()-_=+[]{}?');
-  const all = groups.join('');
+  if(opts)for(let i=groups.length-1;i>=0;i--)if(!opts[i])groups.splice(i,1);if(!groups.length)throw Error();const all=groups.join('');
   const chars = groups.map(group => group[randomIndex(group.length)]);
   while (chars.length < len) chars.push(all[randomIndex(all.length)]);
   for (let i=chars.length-1;i>0;i--) {const j=randomIndex(i+1);[chars[i],chars[j]]=[chars[j],chars[i]];}
@@ -439,31 +438,11 @@ function openEditor(id = null, approved = false) {
   $('entryHistory').classList.toggle('hidden',!item);
   $('entryHistory').textContent = item ? (translateText(translateText("Создано"))+': '+fmt(item.createdAt)+'  •  '+translateText(translateText("Изменено"))+': '+fmt(item.updatedAt)) : '';
   
-  $('editor').showModal();
+  $('category').value=item?.category||'';$('tint').value=item?.tint||'';$('due').value=item?.due||'';$('pin').checked=!!item?.pin;$('extras').open=false;
+ if(!item&&pageName==='vault'&&$('vaultKindFilter').value!=='all'){$('entryKind').value=$('vaultKindFilter').value;$('entryKind').dispatchEvent(new Event('change'));}
+ $('editor').showModal();
 }
-function renderAudit() {
-  if (!vault) return;
-  const p = $('auditPanel');
-  p.replaceChildren();
-  const passwords=vault.entries.filter(e=>!e.kind||e.kind==='login');
-  const counts = new Map();
-  for (const e of passwords) if (e.password) counts.set(e.password,(counts.get(e.password)||0)+1);
-  const reused = passwords.filter(e => e.password && counts.get(e.password)>1).length;
-  const short = passwords.filter(e => e.password.length < 14).length;
-  const empty = passwords.filter(e => !e.password).length;
-  const common = new Set(['password','password123','123456','12345678','qwerty','qwerty123','admin','111111','letmein']);
-  const obvious = passwords.filter(e => common.has(e.password.toLowerCase())).length;
-  const line1 = make('div','', translateText("Локальная проверка: "));
-  line1.append(make('strong','',String(passwords.length) + translateText(" записей")));
-  const line2 = make('div', reused ? 'bad':'', formatText("Повторяющиеся пароли: {0} записей",[reused]));
-  const line3 = make('div', short ? 'bad':'', formatText("Пароли короче 14 символов: {0}",[short]));
-  const hint = make('div','', translateText("Это базовая проверка, не доказательство стойкости. Никакие пароли никуда не отправляются."));
-  const line4 = make('div', obvious ? 'bad':'', formatText("Известные простые пароли: {0}",[obvious]));
-  const line5 = make('div', empty ? 'bad':'', formatText("Пустые пароли: {0}",[empty]));
-  p.append(line1,line2,line3,line4,line5,hint);
-  p.classList.remove('hidden');
-  
-}
+
 function acceptsNewMaster(pass) {
   return Array.from(pass).length >= 16 && !!pass.trim() && new Set(pass).size > 1;
 }
@@ -478,10 +457,8 @@ async function onCreate(event) {
   setBusy(true,$('createBtn'));
   try {
     if (await readEncrypted()) throw new Error(translateText("Сейф уже создан; перезагрузи приложение."));
-    const salt = randomBytes(16);
-    const newKey = await deriveKey(first,salt);
-    const data = {schema:1,entries:[]};
-    const record = await encryptVault(data,newKey,salt);
+const data={schema:1,entries:[],started:Date.now()};const {record,newKey}=await createEnvelope(data,first);
+
     await writeEncrypted(record, null, () => activeSession(generation));
     if (!activeSession(generation)) { showGate('unlock'); return; }
     key = newKey;vault = data;envelope = record;
@@ -500,7 +477,13 @@ async function onUnlock(event) {
     const record = await readEncrypted();
     if (!record) throw new Error(translateText("Сейф не найден. Перезапусти приложение."));
     const result = await decryptEnvelope(record,pass);
-    await acceptUnlock(record, result, generation);
+requireSession(generation);
+ if(record.version===1){
+  if(!confirm('Перенести сейф в Emerald? Прежняя версия останется отдельно под старым паролем. Изменения не синхронизируются. Перед переходом сохрани копию в старой версии. Face ID нужно настроить заново.'))return;
+  const fresh=await createEnvelope(result.decoded,pass);
+  await writeEncrypted(fresh.record,record,()=>activeSession(generation));
+  await acceptUnlock(fresh.record,{decoded:result.decoded,newKey:fresh.newKey},generation);
+ }else await acceptUnlock(record,result,generation);
     toast(translateText("Сейф открыт."));
   } catch(e) {toast(localizedError(e) || translateText("Ошибка разблокировки."));}
   finally {setBusy(false,$('unlockBtn'));}
@@ -522,13 +505,13 @@ async function onSaveEntry(event) {
   const now = new Date().toISOString();
   const old = editingId ? vault.entries.find(x => x.id === editingId) : null;
   if (editingId && !old) return toast(translateText("Запись не найдена."));
-  const entry = {...(old||{}),id: old?.id || crypto.randomUUID(),service,login,password,url,notes,kind:$('entryKind').value,ghost:$('entryGhost').checked,createdAt:old?.createdAt || now,updatedAt:now};
+  const entry = {...(old||{}),category:$('category').value.trim(),pin:$('pin').checked,tint:$('tint').value,due:$('due').value,id: old?.id || crypto.randomUUID(),service,login,password,url,notes,kind:$('entryKind').value,ghost:$('entryGhost').checked,createdAt:old?.createdAt || now,updatedAt:now};
   const nextEntries = old ? vault.entries.map(x=>x.id===old.id?entry:x) : [...vault.entries,entry];
   setBusy(true,$('saveEntry'));
   try {
     await persistVault({...vault,entries:nextEntries});
     $('editor').close(); $('secret').value = '';
-    renderEntries(); $('auditPanel').classList.add('hidden');
+    resetFilters(); selectTab('vault');
     toast(translateText("Запись зашифрована и сохранена на устройстве."));
   } catch(e) {toast(translateText("Не удалось сохранить запись: ")+ (localizedError(e)||translateText("ошибка хранилища")));}
   finally {setBusy(false,$('saveEntry'));}
@@ -536,17 +519,17 @@ async function onSaveEntry(event) {
 async function deleteEditingEntry() {
   if (!vault || !editingId || busy) return;
   const entry = vault.entries.find(e => e.id === editingId);
-  if (!entry || !confirm(formatText("Удалить «{0}»? {1}",[entry.service,historyDays(vault)?translateText("Запись попадёт в историю на установленный срок."):translateText("История выключена; восстановление только из копии.")]))) return;
+if(!entry||!confirm('Переместить запись в корзину?'))return;
   setBusy(true);
   try {
-    await persistVault({...vault,entries:vault.entries.filter(e=>e.id!==editingId),totp:(vault.totp||[]).map(t=>t.entryId===entry.id&&entry.ghost?{...t,ghost:true}:t)});
+    await persistVault({...vault,trash:[{tid:crypto.randomUUID(),at:Date.now(),entry},...liveTrash(vault)],entries:vault.entries.filter(e=>e.id!==editingId),totp:(vault.totp||[]).map(t=>t.entryId===entry.id&&entry.ghost?{...t,ghost:true}:t)});
     $('editor').close();$('secret').value='';renderEntries();toast(translateText("Запись удалена."));
   }catch(e){toast(localizedError(e)||translateText("Ошибка удаления."));}finally{setBusy(false);}
 }
 
 // Session-only proof that the selected, decrypted backup exactly matches the current ciphertext.
 // A write, master-password change or lock invalidates this proof; no secret is stored separately.
-function refreshBackupStatus() {
+function refreshBackupStatus() {refreshReminders();
   const node = $('backupHealth');
   if (!node) return;
   node.textContent = verifiedBackup && envelope && sameEnvelope(verifiedBackup,envelope)
@@ -583,7 +566,7 @@ function downloadBackup() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href=url;a.download=`BASTION-encrypted-${new Date().toISOString().slice(0,10)}.json`;
-  document.body.append(a);a.click();a.remove();
+  document.body.append(a);a.click();a.remove();if(a.download.startsWith('BASTION-encrypted-')){try{localStorage.setItem(backupKey,JSON.stringify({salt:envelope.salt,at:Date.now()}));}catch{}refreshReminders();}
   setTimeout(()=>URL.revokeObjectURL(url),30_000);
   toast(translateText("Создан файл только с зашифрованными данными. Сохрани в надёжном месте."));
 }
@@ -637,16 +620,19 @@ async function onImport(event) {
   }
   setBusy(true, $('confirmImport'));
   try {
-    const result = await decryptEnvelope(record, pass);
+if(record.version===2&&record.purpose!=='vault')return toast('Выбери полную копию сейфа.');
+ if(original&&(!verifiedBackup||!sameEnvelope(original,verifiedBackup)))return toast('Проверь текущую копию.');
+ const result=await decryptEnvelope(record,pass);
     if (!allowed()) throw new Error(translateText("Сейф изменился или был закрыт. Открой его снова."));
     if (original && !confirm(translateText("Заменить весь текущий сейф импортированной копией? Убедись, что сохранил прежнюю резервную копию."))) return;
-    await writeEncrypted(record, original, allowed);
-    // The commit is final even if the user switched apps while IndexedDB was finishing.
-    if (original?.salt !== record.salt) removeBioConfig();
+const fresh=await createEnvelope(result.decoded,pass);
+ await writeEncrypted(fresh.record,original,allowed);
+ removeBioConfig();
+
     if (!activeSession(generation)) { showGate('unlock'); return; }
     closeDialogs();
     restoreGrant = null;
-    await acceptUnlock(record, result, generation);
+await acceptUnlock(fresh.record,{decoded:result.decoded,newKey:fresh.newKey},generation);
     toast(translateText("Зашифрованная копия успешно восстановлена."));
   } catch (error) { toast(localizedError(error)); }
   finally { setBusy(false, $('confirmImport')); }
@@ -666,8 +652,8 @@ async function onChangeMaster(event) {
   if (first !== second) return toast(translateText("Новые мастер-пароли не совпадают."));
   setBusy(true, $('confirmMasterChange'));
   try {
-    const salt = randomBytes(16), nextKey = await deriveKey(first, salt);
-    const nextRecord = await encryptVault(snapshot, nextKey, salt);
+const {record:nextRecord,newKey:nextKey}=await createEnvelope(snapshot,first);
+
     await writeEncrypted(nextRecord, original, allowed);
     removeBioConfig();
     masterGrant = null;
@@ -683,11 +669,11 @@ async function onChangeMaster(event) {
   finally { setBusy(false, $('confirmMasterChange')); }
 }
 // Optional local passkey PRF unlock. Requires browser support; never replaces the master password.
-const BIO_STORAGE = 'bastion-vault-prf-v03';
+const BIO_STORAGE = 'bastion-emerald-prf-v2';
 function bioConfig() {
   try {
     const config = JSON.parse(localStorage.getItem(BIO_STORAGE) || 'null');
-    if (!config || ![undefined, 2].includes(config.version)) return null;
+    if (!config || config.version!==2) return null;
     const {credential, salt, iv, data, vaultSalt} = config;
     if ([credential, salt, iv, data, vaultSalt].some(v => typeof v !== 'string') ||
         !credential.length || credential.length > 1368 || salt.length !== 44 || iv.length !== 16 ||
@@ -707,7 +693,7 @@ function removeBioConfig() {
 function bioAvailable() { return !!(window.PublicKeyCredential && navigator.credentials && window.isSecureContext); }
 function bioUi() {
   const config = bioConfig(), has = !!config;
-  const available = bioAvailable();
+  const available = bioAvailable();$('faceState').textContent=has&&available?'Вкл.':'Выкл.';$('bioControls').classList.toggle('hidden',!has);
   $('bioUnlockBtn').classList.toggle('hidden', !has || !available);
   // Keep setup action visible, explain why biometric unlock may be unavailable.
   $('bioSetupBtn').classList.remove('hidden');
@@ -757,7 +743,7 @@ async function verifyBioMaster(event) {
   let bytes;
   try {
     bytes = await deriveKeyBytes(pass, bytesFromBase64(record.salt));
-    await decryptWithKey(record, await importVaultKey(bytes));
+await decryptEnvelope(record,null,await importVaultKey(bytes));
     if (!activeSession(generation) || revision !== enrollmentRevision || !$('bioDialog').open || envelope !== record) return;
     enrollment = {bytes, vaultSalt:record.salt, salt:randomBytes(32), credential:null, previousBinding:bioConfig()?.data};
     bytes = null;
@@ -848,25 +834,13 @@ async function openWithPasskey(assertion, config, record, stillActive) {
   try {
     raw = new Uint8Array(await crypto.subtle.decrypt(params, wrapping, bytesFromBase64(config.data)));
     if (!stillActive()) throw new Error(translateText("Сейф заблокирован."));
-    if (config.version === 2) bytes = raw;
-    else {
-      // 0.9.3 wrapped the password. Replace that wrapper only after authenticated decryption.
-      bytes = await deriveKeyBytes(new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(raw), bytesFromBase64(record.salt));
-      raw.fill(0);
-    }
-    const newKey = await importVaultKey(bytes);
-    const decoded = await decryptWithKey(record, newKey);
+bytes=raw; const {decoded,newKey}=await decryptEnvelope(record,null,await importVaultKey(bytes));
+
     if (!stillActive()) throw new Error(translateText("Сейф заблокирован."));
     const current = bioConfig();
     if (!current || current.data !== config.data || current.iv !== config.iv)
       throw new Error(translateText("Используй мастер-пароль."));
-    if (config.version !== 2) {
-      const updated = await wrapVaultKey(bytes, wrapping, config);
-      const latest = await readEncrypted();
-      if (!stillActive() || !sameEnvelope(latest, record) || bioConfig()?.data !== config.data)
-        throw new Error(translateText("Используй мастер-пароль."));
-      localStorage.setItem(BIO_STORAGE, JSON.stringify(updated));
-    }
+
     return {newKey, decoded};
   } finally { raw?.fill(0); bytes?.fill(0); }
 }
@@ -897,7 +871,7 @@ async function unlockBiometric(auto=false) {
 }
 function attachHandlers() {
   document.querySelectorAll('[data-tab]').forEach(button => button.addEventListener('click', () => selectTab(button.dataset.tab)));
-  $('auditBtn').addEventListener('click',()=>selectTab('audit'));
+
   $('generatedLength').addEventListener('input',()=>{$('generatedLengthLabel').textContent=$('generatedLength').value;});
   $('generateStandalone').addEventListener('click',generateStandalonePassword);
   $('copyGenerated').addEventListener('click',()=> $('generatedOutput').value ? copyToClipboard($('generatedOutput').value,translateText("Пароль")) : toast(translateText("Сначала создайте пароль.")));
@@ -953,17 +927,9 @@ function attachHandlers() {
   $('showSecret').addEventListener('click',()=>{
     const show=$('secret').type==='password';$('secret').type=show?'text':'password';
     $('showSecret').textContent=translateText(show?translateText("Скрыть"):translateText("Показать"));
-    clearTimeout(ghostTimer);if(show)ghostTimer=setTimeout(maskGhost,15000);
+    clearTimeout(ghostTimer);if(show)ghostTimer=setTimeout(maskGhost,displayTime());
   });
-  $('copyLogin').addEventListener('click',()=> $('login').value ? copyToClipboard($('login').value,translateText("Логин")) : toast(translateText("Логин не указан.")));
-  $('copyPassword').addEventListener('click',()=> $('secret').value ? copyToClipboard($('secret').value,translateText("Пароль")) : toast(translateText("Пароль не указан.")));
-  $('openWebsite').addEventListener('click',()=>{
-    try {
-      const url=ensureHttps($('siteUrl').value);
-      if (!url) return toast(translateText("Добавь HTTPS-адрес сайта."));
-      window.open(url,'_blank','noopener,noreferrer');
-    } catch(e) {toast(localizedError(e));}
-  });
+
   $('deleteEntry').addEventListener('click',deleteEditingEntry);
   $('generateBtn').addEventListener('click',()=>{
     try {
@@ -1015,7 +981,7 @@ async function init() {
   }
   document.documentElement.classList.remove('booting');
   attachHandlers();
-  attachFortress();
+  attachEmerald();
   attachTitan();
   attachInfinity();
   attachEvolution();
@@ -1030,7 +996,7 @@ async function init() {
     if ('BroadcastChannel' in window) {
       try {
         vaultChannel = new BroadcastChannel(DB_NAME);
-        vaultChannel.onmessage = event => { if (event.data === 'changed') checkOtherWindow(); };
+        vaultChannel.onmessage = event => { if(event.data==='lock')lockVault(false,false);else if (event.data === 'changed') checkOtherWindow(); };
       } catch { /* The transactional check also works without a cross-window channel. */ }
     }
     const current = await readEncrypted();
@@ -1084,7 +1050,7 @@ function applyLanguage(lang){
  document.title=translateText('BASTION VAULT — приватный сейф');
  for(const [node,src] of staticLanguageNodes)if(node.isConnected)node.nodeValue=translateText(src);
  for(const [node,attr,src] of staticLanguageAttrs)if(node.isConnected)node.setAttribute(attr,translateText(src));
- refreshHome();bioUi();const btn=$('langSettingsBtn');if(btn)btn.textContent='🌐 '+uiLanguage.toUpperCase();
+ invalidate();bioUi();$('langLabel').textContent=uiLanguage.toUpperCase();
  if(vault)renderEntries();
 }
 function languageSearchNames(code){let names=code;for(const locale of [uiLanguage,'en','ru'])try{names+=' '+new Intl.DisplayNames([locale],{type:'language'}).of(code);}catch{}return names.toLowerCase();}
@@ -1112,35 +1078,413 @@ function initLanguage(){
     applyLanguage(lang);
     if(vault)showApp();else {showGate(hasVault?'unlock':'create');if(hasVault)tryAutoBio();}
   });
-  if(!saved)showLanguageSetup();
+  
 }
 
-
-
-function selectTab(tab) {
-  if(!vault) return;
-  if(tab==='add'){openEditor();return;}
-  if(tab==='home')refreshHome();
-  for(const name of ['home','tools','vault','generator','audit','settings','auth','connect']) {
-    const page=$(name+'Page');
-    if(page)page.classList.toggle('hidden',name!==tab);
+// Emerald view helpers. User strings are always text nodes.
+const glyphs={
+ search:'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M16 16l6 6',
+ filter:'M3 7h3m5 0h10M3 17h10m5 0h3M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0',
+ bolt:'M14 2 4 14h7l-1 8 10-13h-7Z',
+ back:'M15 4 7 12l8 8', next:'M9 5l7 7-7 7',
+ key:'M21 8a6 6 0 1 1-12 0 6 6 0 1 1 12 0 M11 12l-9 9h5m0-5 3 3 M16 6h.4',
+ more:'M5 12h.2M12 12h.2M19 12h.2',
+ lock:'M6 10h12q2 0 2 2v8q0 2-2 2H6q-2 0-2-2v-8q0-2 2-2M7 10V7a5 5 0 0 1 10 0v3',
+ shield:'M12 2 3 6v5q1 7 9 11 8-4 9-11V6Z',
+ clock:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',
+ face:'M3 8V5q0-2 2-2h3m8 0h3q2 0 2 2v3m0 8v3q0 2-2 2h-3m-8 0H5q-2 0-2-2v-3M8 9v1m8-1v1m-4-1v4h-1m-3 2q4 4 8 0',
+ layers:'M2 7l10-5 10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5',
+ alert:'M10 4 2 18q-1 3 2 3h16q3 0 2-3L14 4q-2-3-4 0M12 9v5m0 3v.2',
+ copy:'M5 7h9q2 0 2 2v11q0 2-2 2H5q-2 0-2-2V9q0-2 2-2ZM8 4q0-2 2-2h9q2 0 2 2v12q0 2-2 2',
+ eye:'M2 12q10-16 20 0-10 16-20 0M15 12a3 3 0 1 0-6 0 3 3 0 0 0 6 0',
+ plus:'M4 12h16M12 4v16', x:'M5 5l14 14M5 19 19 5',
+ star:'m12 2 3 6.5 7 .9-5.2 5 .9 7.1L12 18l-6.1 3.5 1-7.1L2 9.4l7-.9Z',
+ sun:'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
+ globe:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q8 10 0 20-8-10 0-20Z',
+ phone:'M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2M11 19h2',
+ grid:'M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h2m5 0v4h-7v3m5 0h2',
+ trash:'M3 6h18M6 6l1 15h10l1-15M10 10v7m4-7v7M9 6V3h6v3',
+ note:'M4 3h16v13l-5 5H4ZM15 21v-6h5M8 8h8m-8 4h5',
+ save:'M12 2v13m-5-5 5 5 5-5M4 16v5h16v-5',
+ restore:'M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5',
+ refresh:'M3 10a9 9 0 0 1 16-4l2 2m0-5v5h-5m5 6a9 9 0 0 1-16 4l-2-2m0 5v-5h5',
+ link:'M8 16l8-8M9 8l4-4a5 5 0 1 1 7 7l-4 4m-1 1-4 4a5 5 0 1 1-7-7l4-4',
+ calendar:'M3 5h18v16H3ZM3 10h18M8 3v4m8-4v4M8 14h2m4 0h2m-8 3h2',
+ info:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 16v-5h-1m1-4v.2'
+};
+function icon(name,extra=''){
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ for(const [k,v] of Object.entries({viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',class:'icon '+extra}))svg.setAttribute(k,v);
+ const path=document.createElementNS(svg.namespaceURI,'path');
+ path.setAttribute('d',glyphs[name]);
+ if(name==='more')path.setAttribute('stroke-width','4');
+ svg.append(path);
+ return svg;
+}
+function tool(name,label,action){
+ const button=make('button');
+ button.type='button';
+ button.setAttribute('aria-label',translateText(label));
+ button.append(icon(name)); button.onclick=action;return button;
+}
+let searchIndex=null, auditIndex=null, selectedId=null, viewTimer, phrase=false, historyFor=null;
+let pageName='vault',pageStack=[],dateStamp='';
+const day=86400000;
+function today(){
+ const d=new Date();return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
+}
+const prefs=()=>vault?.preferences||{};
+const strict=()=>!!prefs().strictMode;
+const conceal=()=>strict()||!!prefs().hideLogins;
+const displayTime=()=>1000*(strict()?5:(prefs().revealTime||15));
+function tile(e,big=false){
+ const index=e.tint || String((e.service.codePointAt(0)||0)%5);
+ const el=make('span','tile t'+index,getInitial(e.service));
+ el.setAttribute('aria-hidden','true');return el;
+}
+function invalidate(){
+ searchIndex=null;auditIndex=null;
+}
+function inspectEntries(){
+ if(auditIndex)return auditIndex;
+ const weak=new Set(),reuse=new Set(),duplicates=new Set(),passwords=new Map(),identities=new Map();
+ function repeat(map,k,set,id){
+  if(map.has(k)){set.add(map.get(k));set.add(id);}
+  else map.set(k,id);
+ }
+ for(const e of vault.entries){
+  repeat(identities,entryIdentity(e),duplicates,e.id);
+  if(e.kind && !['login','wifi'].includes(e.kind))continue;
+  const p=e.password;
+  if(Array.from(p).length<14 || new Set(p).size<5 || /^(password|qwerty|123456|пароль)[\d!@.]*$/iu.test(p))weak.add(e.id);
+  if(p)repeat(passwords,p,reuse,e.id);
+ }
+ return auditIndex={weak,reuse,duplicates};
+}
+function renderAudit(){
+ for(const [k,s] of Object.entries(inspectEntries()))$(k+'Count').textContent=String(s.size);
+ $('idleState').textContent=idleLockMinutes()?idleLockMinutes()+' '+translateText('мин'):translateText('Фон');
+ bioUi();
+}
+function resetFilters(){
+ $('search').value='';$('favoritesOnly').checked=false;
+ $('vaultKindFilter').value='all';$('smart').value='all';$('folder').value='';
+}
+function indexEntries(){
+ const collator=new Intl.Collator(uiLanguage,{sensitivity:'base',numeric:true});
+ const source=vault.entries.map(e=>({e,needle:[e.service,e.ghost||strict()?'':e.login,e.ghost||strict()?'':e.url].join(' ').toLowerCase()}));
+ const rank=e=>(e.pin?2:0)+(e.favorite?1:0);
+ source.sort((a,b)=>rank(b.e)-rank(a.e)||collator.compare(a.e.service,b.e.service));
+ const categories=[...new Set(vault.entries.map(e=>e.category).filter(Boolean))].sort(collator.compare);
+ const folder=$('folder'),was=folder.value;
+ folder.replaceChildren(new Option(translateText('Все категории'),''));
+ $('folders').replaceChildren();
+ for(const group of categories){
+  folder.add(new Option(group,group));
+  $('folders').append(new Option(group,group));
+ }
+ if(categories.includes(was))folder.value=was;
+ return source;
+}
+function recordButton(e,subtitle){
+ const btn=make('button','record');
+ const body=make('span','meta');
+ const hint=e.ghost||conceal()?translateText(EVO_KINDS[e.kind||'login'][0]):e.login||translateText(EVO_KINDS[e.kind||'login'][0]);
+ body.append(make('strong','',e.service),make('small','',subtitle||hint));
+ btn.append(tile(e),body);
+ if(e.favorite||e.pin||e.ghost)btn.append(icon(e.ghost?'lock':'star','pin'));
+ btn.append(icon('next','end'));btn.onclick=()=>openDetail(e.id);
+ return btn;
+}
+function renderEntries(){
+ if(!vault)return;
+ if(!searchIndex)searchIndex=indexEntries();
+ const root=$('entryList'),q=$('search').value.toLowerCase().trim(),fav=$('favoritesOnly').checked;
+ const kind=$('vaultKindFilter').value,folder=$('folder').value,smart=$('smart').value,now=today();
+ const filtered=!!(q||fav||kind!=='all'||folder||smart!=='all');
+ $('filters').classList.toggle('active',filtered);
+ $('clearFilters').classList.toggle('hidden',!filtered);
+ const labels={weak:'Короткие или простые пароли. Замени их на сайте.',reuse:'Выбери уникальный пароль для каждого сайта.',duplicates:'Совпадают сайт и логин. Сравни записи перед объединением.'};
+ const tip=labels[smart];
+ const matches=tip?inspectEntries()[smart]:null;
+ const hits=searchIndex.filter(({e,needle})=>
+  (!q||needle.includes(q))&&(!fav||e.favorite)&&(kind==='all'||(e.kind||'login')===kind)&&
+  (!folder||folder===e.category)&&(!matches||matches.has(e.id))&&
+  (smart!=='due'||(e.due&&e.due<=now))&&
+  (smart!=='recent'||new Date(e.updatedAt||e.createdAt).getTime()>=Date.now()-day*7));
+ root.replaceChildren();
+ if(tip)root.append(make('p','pad',translateText(tip)));
+ if(!hits.length){
+  const box=make('div','empty');
+  box.append(icon(filtered?'search':'shield'),make('strong','',translateText(filtered?'Ничего не найдено':'Здесь появятся твои аккаунты')),
+   make('span','',translateText(filtered?'Попробуй другой запрос.':'Добавь первую запись. Она будет зашифрована на устройстве.')));
+  root.append(box);
+ }
+ let pos=0;
+ function more(){
+  const fragment=document.createDocumentFragment(),end=Math.min(pos+50,hits.length);
+  for(;pos<end;pos++)fragment.append(recordButton(hits[pos].e));
+  root.append(fragment);
+  if(pos<hits.length){
+   const b=infButton(translateText('Показать ещё')+' · '+(hits.length-pos),()=>{b.remove();more();},'ghost full');root.append(b);
   }
-  document.querySelectorAll('[data-tab]').forEach(button=>{
-    const active=button.dataset.tab===tab || (button.closest('#bottomNav') && button.dataset.tab==='tools' && ['generator','audit','auth','connect'].includes(tab));
-    button.classList.toggle('active',active);
-    button.setAttribute('aria-current',active?'page':'false');
-  });
-  if(tab==='audit')renderAudit();
-  if(tab==='settings'){bioUi();refreshBackupStatus();refreshStorageStatus();}else clearSettingsPilot();
-  if(tab==='auth')renderTotp();
-  if(tab==='connect')renderConnect();
-  if(tab!=='auth')$('totpList').replaceChildren();
-  if(tab==='generator' && !$('generatedOutput').value)generateStandalonePassword();
-  window.scrollTo({top:0,behavior:'smooth'});
+ }
+ more();
+ refreshReminders();
 }
-function generateStandalonePassword() {
-  try { $('generatedOutput').value=generatePassword(Number($('generatedLength').value),$('generatedSymbols').checked); }
-  catch(e) {toast(localizedError(e)||translateText("Не удалось создать пароль."));}
+function secretField(label,text,secret=false,copy=false){
+ const line=make('div','field'),body=make('div'),value=make('span','',secret?'••••••••••••':text);
+ body.append(make('small','',translateText(label)),value);line.append(body);
+ if(secret){
+  const eye=tool('eye','Показать',()=>{
+   const visible=eye.getAttribute('aria-pressed')==='true';
+   const hide=()=>{value.textContent='••••••••••••';eye.setAttribute('aria-pressed','false');eye.setAttribute('aria-label',translateText('Показать'));};
+   if(visible){hide();return;}
+   value.textContent=text;eye.setAttribute('aria-pressed','true');eye.setAttribute('aria-label',translateText('Скрыть'));
+   setTimeout(hide,displayTime());
+  });
+  line.append(eye);
+ }
+ if(copy)line.append(tool('copy','Копировать',()=>copyToClipboard(text,translateText(label))));
+ return line;
+}
+function showFields(root,e){
+ const labels=EVO_KINDS[e.kind||'login'];
+ root.replaceChildren();
+ if(e.url)root.append(secretField('Сайт',e.url));
+ if(e.login)root.append(secretField(labels[1],e.login,false,true));
+ if(e.password)root.append(secretField(labels[2],e.password,true));
+ if(e.notes)root.append(secretField(labels[3],e.notes,true,true));
+ if(e.category)root.append(secretField('Категория',e.category));
+ if(e.due)root.append(secretField('Напоминание',e.due));
+}
+function openDetail(id,ok=false){
+ if(!vault||busy)return;
+ if(!ok&&protectedEntry(id))return ghostAuthorize(()=>openDetail(id,true));
+ const e=vault.entries.find(x=>x.id===id);if(!e)return;
+ selectedId=id;
+ const identity=$('identity'),title=make('h2','',e.service);
+ const star=tool('star',e.favorite?'Убрать из избранного':'В избранное',async()=>{
+  if(busy)return;
+  await toggleFavorite(id);
+  if(vault && $('detail').open && selectedId===id)openDetail(id,true);
+ });
+ star.classList.toggle('accent',!!e.favorite);
+ star.setAttribute('aria-pressed',String(!!e.favorite));
+ const name=make('div','name-row');name.append(title,star);
+ identity.replaceChildren(tile(e),name);
+ showFields($('fields'),e);
+ const copy=$('detailCopy');
+ copy.replaceChildren(icon('copy'),document.createTextNode(translateText(e.password?'Скопировать пароль':'Копировать текст')));
+ copy.classList.toggle('hidden',!e.password&&!e.notes);
+ $('detailOne').classList.toggle('hidden',!!e.kind&&e.kind!=='login');
+ if(!$('detail').open)$('detail').showModal();
+}
+function clearDetail(){
+ selectedId=null;$('identity').replaceChildren();$('fields').replaceChildren();
+}
+function clearEmerald(){
+ stopWorker();
+ try {pendingTx?.abort();}catch{}
+ invalidate();pageStack=[];historyFor=null;clearDetail();
+ for(const d of document.querySelectorAll('dialog[open]'))d.close();
+ for(const id of ['eventsList','trashList','past','folders','folder','lastBackup','reminder','weakCount','reuseCount','duplicatesCount','eventsCount'])$(id).replaceChildren();
+ for(const id of ['due','category','importFile'])$(id).value='';
+ resetFilters();
+ $('brand').classList.remove('hidden');$('backPage').classList.add('hidden');
+ $('langSettingsBtn').classList.remove('hidden');$('reminder').classList.add('hidden');
+}
+const backupKey='bastion-emerald-backup';
+function lastExport(){
+ try{
+  const c=JSON.parse(localStorage.getItem(backupKey));
+  return envelope&&c?.salt===envelope.salt&&Number.isFinite(c.at)?c.at:0;
+ }catch{return 0;}
+}
+function refreshReminders(){
+ if(!vault)return;
+ const now=today(),due=vault.entries.filter(e=>e.due&&e.due<=now).length;
+ dateStamp=now;
+ const last=lastExport(),days=prefs().backupDays??7;
+ const copyDue=!!(days&&vault.entries.length&&(last?Date.now()-last>=days*day:Date.now()-Number(vault.started||0)>=days*day));
+ const msg=due?translateText('Напоминания')+' · '+due:copyDue?translateText('Пора создать резервную копию'):'';
+ $('eventsCount').textContent=due?String(due):'';
+ $('reminder').textContent=msg;$('reminder').classList.toggle('hidden',!msg);
+ $('lastBackup').textContent=last?translateText('Файл создан')+' · '+new Date(last).toLocaleDateString(uiLanguage):translateText('Копия ещё не создана здесь');
+}
+function renderEvents(){
+ const root=$('eventsList');root.replaceChildren();
+ for(const e of vault.entries.filter(e=>e.due).sort((a,b)=>a.due.localeCompare(b.due)))root.append(recordButton(e,e.due));
+ if(!root.childElementCount)root.append(make('p','pad',translateText('Нет напоминаний')));
+}
+function renderTrash(){
+ const root=$('trashList');root.replaceChildren();
+ $('trashDays').value=String(prefs().trashDays||30);
+ for(const row of liveTrash(vault)){
+  const card=make('article','titan-card'),{entry,at,tid}=row;
+  const remove=async restore=>{
+   if(!vault||busy||!liveTrash(vault).some(t=>t.tid===tid))return;
+   const next={...vault,trash:liveTrash(vault).filter(t=>t.tid!==tid)};
+   if(restore){
+    const conflict=vault.entries.some(e=>e.id===entry.id);
+    next.entries=[...vault.entries,{...entry,id:conflict?crypto.randomUUID():entry.id,updatedAt:new Date().toISOString()}];
+   }else{
+    if(!confirm(translateText('Окончательно удалить из корзины и истории? Внешние копии не изменятся.')))return;
+    if(!vault.entries.some(e=>e.id===entry.id))next.history=(vault.history||[]).filter(h=>h.entry.id!==entry.id);
+   }
+   if(await evoSave(next,translateText('Готово')))renderTrash();
+  };
+  card.append(make('strong','',entry.service),make('span','titan-muted',new Date(at).toLocaleDateString(uiLanguage)),
+   infButton(translateText('Восстановить'),()=>ghostAuthorize(()=>remove(true))),
+   infButton(translateText('Удалить навсегда'),()=>ghostAuthorize(()=>remove(false)),'danger'));
+  root.append(card);
+ }
+ if(!root.childElementCount)root.append(make('p','',translateText('Корзина пуста')));
+}
+function readPrefs(){
+ for(const id of ['hideLogins','strictMode'])$(id).checked=!!prefs()[id];
+ $('hideLogins').disabled=strict();if(strict())$('hideLogins').checked=true;
+ $('revealTime').value=String(prefs().revealTime||15);
+ $('backupDays').value=String(prefs().backupDays??7);
+ $('trashDays').value=String(prefs().trashDays||30);
+ $('idleLockSelect').value=String(idleLockMinutes());
+ $('idleLockSelect').disabled=strict();
+}
+async function setPreference(id,value){
+ if(!vault||busy){if(vault)readPrefs();return;}
+ await evoSave({...vault,preferences:{...prefs(),[id]:value}},translateText('Настройка сохранена.'));
+ if(!vault)return;
+ readPrefs();if(id==='trashDays')renderTrash();
+}
+function selectTab(tab,returning=false){
+ if(!vault||!$(tab+'Page'))return;
+ const rootTabs=['vault','generator','audit','settings'];
+ const root=rootTabs.includes(tab);
+ if(root)pageStack=[];
+ else if(!returning && tab!==pageName)pageStack.push(pageName);
+ pageName=tab;
+ for(const el of document.querySelectorAll('#app>.tab-page'))el.classList.toggle('hidden',el.id!==tab+'Page');
+ $('backPage').classList.toggle('hidden',root);$('brand').classList.toggle('hidden',!root);
+ $('langSettingsBtn').classList.add('hidden');
+ const section=root?tab:(['face','lock','privacy'].includes(tab)?'audit':'settings');
+ for(const b of document.querySelectorAll('#bottomNav button')){
+  b.classList.toggle('active',b.dataset.tab===section);b.setAttribute('aria-current',b.dataset.tab===section?'page':'false');
+ }
+ if(tab!=='auth'){$('totpList').replaceChildren();++totpGeneration;}
+ if(tab!=='generator')$('generatedOutput').value='';
+ if(tab==='generator'&&!$('generatedOutput').value)generateStandalonePassword();
+ if(tab==='auth')renderTotp();
+ if(tab==='connect')renderConnect();
+ if(tab==='audit')renderAudit();
+ if(tab==='face')bioUi();
+ if(tab==='backup')refreshBackupStatus();
+ if(tab==='about'){
+  refreshStorageStatus();
+  $('offlineStatus').textContent=translateText(navigator.serviceWorker?.controller?'Автономная оболочка активна':'Автономный режим пока не подтверждён');
+ }
+ if(tab==='events')renderEvents();else $('eventsList').replaceChildren();
+ if(tab==='trash')renderTrash();else $('trashList').replaceChildren();
+ if(tab==='vault')renderEntries();else refreshReminders();
+ readPrefs();window.scrollTo(0,0);
+}
+function pickSmart(name){
+ resetFilters();$('smart').value=name;selectTab('vault');
+}
+const phraseWords=('able acorn actor amber anchor angel apple april aqua arch arrow atlas autumn bacon badge bamboo bay beach bell berry bird blade blue boat bold book box brass bread brick bridge brook brown brush bubble cable cactus cake calm camel camp candle candy cargo cave cedar chair charm cherry chess clay clear cliff cloud coast cocoa coin coral crane cream crown cube dance dawn delta desert diamond door dream drum duck eagle earth east echo ember field fire fish flare flower fog forest fox frost garden gem glass gold grape grass green grove harbor heart hill honey house ice island jade jazz jewel kite lake lamp leaf light lime lion lotus magic maple march marble meadow mint moon moss mountain navy north ocean olive orange owl paper park peach pearl pine planet plum pond rain raven red reef rice river road rock rose ruby salt sand sea shadow sky snow song south spark spring star stone storm sun swift tea tiger tree tulip velvet wave west wind wing wood yellow zen').split(' ');
+function generateStandalonePassword(){
+ const out=$('generatedOutput');out.value='';
+ try{
+  const opts=['lower','upper','digits','generatedSymbols'].map(id=>$(id).checked);
+  if(!phrase&&!opts.some(Boolean))return toast(translateText('Выбери набор символов.'));
+  const existing=new Set(vault.entries.map(e=>e.password));
+  for(let i=0;i<8;i++){
+   const result=phrase?Array.from({length:Number($('wordCount').value)},()=>phraseWords[randomIndex(phraseWords.length)]).join($('separator').value)
+    :generatePassword(Number($('generatedLength').value),opts[3],opts);
+   if(!existing.has(result)){out.value=result;return;}
+  }
+ }catch{}
+ toast(translateText('Не удалось создать пароль.'));
+}
+function setMode(mode){
+ phrase=mode;
+ $('passwordOptions').classList.toggle('hidden',phrase);$('phraseOptions').classList.toggle('hidden',!phrase);
+ $('passwordMode').setAttribute('aria-pressed',String(!phrase));$('phraseMode').setAttribute('aria-pressed',String(phrase));
+ generateStandalonePassword();
+}
+function theme(mode){
+ if(!['dark','light','system'].includes(mode))mode='dark';
+ const light=mode==='light'||mode==='system'&&matchMedia('(prefers-color-scheme: light)').matches;
+ document.documentElement.classList.toggle('light',light);
+ document.querySelector('meta[name=theme-color]').content=light?'#f4f9fa':'#050B09';
+ for(const el of document.querySelectorAll('[name=theme]'))el.checked=el.value===mode;
+}
+function attachEmerald(){
+ for(const b of document.querySelectorAll('[data-icon]')){
+  b.prepend(icon(b.dataset.icon));
+  if(b.classList.contains('line'))b.append(icon('next','end'));
+ }
+ for(const b of document.querySelectorAll('[data-close]'))b.onclick=()=>b.closest('dialog').close();
+ for(const d of document.querySelectorAll('dialog'))d.addEventListener('close',()=>{
+  if(!d.open&&d.contains($('toast')))document.querySelector('main').append($('toast'));
+ });
+ let mode='dark';try{mode=localStorage.getItem('bastion-theme')||mode;}catch{}
+ theme(mode);
+ for(const el of document.querySelectorAll('[name=theme]'))el.onchange=()=>{
+  mode=el.value;theme(mode);try{localStorage.setItem('bastion-theme',mode);}catch{}
+ };
+ matchMedia('(prefers-color-scheme: light)').addEventListener('change',()=>theme(mode));
+ $('backPage').onclick=()=>selectTab(pageStack.pop()||'settings',true);
+ $('lockNow').onclick=()=>lockVault();
+ $('filters').onclick=()=>$('filterDialog').showModal();
+ for(const id of ['folder','smart','vaultKindFilter'])$(id).onchange=renderEntries;
+ $('clearFilters').onclick=()=>{resetFilters();renderEntries();};
+ $('openNotes').onclick=()=>{resetFilters();$('vaultKindFilter').value='note';selectTab('vault');};
+ for(const id of ['weak','reuse','duplicates'])$(id).onclick=()=>pickSmart(id);
+ $('detail').onclose=()=>{if(!$('detail').open)clearDetail();};
+ $('version').onclose=()=>$('past').replaceChildren();
+ $('detailCopy').onclick=()=>{
+  const e=vault?.entries.find(x=>x.id===selectedId);
+  if(e)copyToClipboard(e.password||e.notes,translateText(e.password?'Пароль':'Текст'));
+ };
+ $('editItem').onclick=()=>{if(!busy){$('detail').close();openEditor(selectedId,true);}};
+ $('detailHistory').onclick=()=>{if(!busy)showHistory(selectedId);};
+ $('detailOne').onclick=()=>openOne(selectedId,true);
+ $('passwordMode').onclick=()=>setMode(false);$('phraseMode').onclick=()=>setMode(true);
+ $('generatedLength').onchange=generateStandalonePassword;
+ for(const id of ['lower','upper','digits','generatedSymbols','wordCount','separator'])$(id).onchange=generateStandalonePassword;
+ $('useGenerated').onclick=()=>{
+  if(!vault||busy||!$('generatedOutput').value)return;
+  openEditor();$('secret').value=$('generatedOutput').value;
+ };
+ for(const id of ['hideLogins','strictMode','revealTime','trashDays','backupDays'])$(id).onchange=()=>{
+  const v=$(id).type==='checkbox'?$(id).checked:Number($(id).value);
+  if((id==='strictMode'&&!v)||(id==='trashDays'&&v<(prefs().trashDays||30))){
+   readPrefs();
+   ghostAuthorize(()=>{if(id!=='trashDays'||confirm(translateText('Удалить записи с истёкшим сроком?')))setPreference(id,v);});
+  }else setPreference(id,v);
+ };
+ $('emptyRestore').onclick=()=>$('importFile').click();
+ $('restoreFile').onclick=()=>{
+  if(!verifiedBackup||!sameEnvelope(verifiedBackup,envelope))return toast(translateText('Сначала проверь текущую копию.'));
+  $('importFile').click();
+ };
+ $('homeOne').onclick=onePicker;
+ $('onePickerClose').onclick=()=>$('onePicker').close();
+ $('onePicker').addEventListener('close',()=>$('onePickerList').replaceChildren());
+ $('autoBioPref').checked=autoBioEnabled();
+ $('autoBioPref').onchange=()=>{try{localStorage.setItem(AUTO_BIO_KEY,$('autoBioPref').checked?'on':'off');}catch{$('autoBioPref').checked=autoBioEnabled();}};
+ $('cancelAutoBio').onclick=cancelAutoRequest;
+ $('unlockMaster').addEventListener('focus',cancelAutoRequest);
+ $('languageSearch').addEventListener('input',()=>{
+  const q=$('languageSearch').value.trim().toLowerCase();
+  for(const o of $('languageSelect').options)o.hidden=!!q&&!o.textContent.toLowerCase().includes(q)&&!o.value.includes(q)&&!languageSearchNames(o.value).includes(q);
+  const found=[...$('languageSelect').options].find(o=>!o.hidden);if(found)$('languageSelect').value=found.value;
+ });
+ window.addEventListener('storage',e=>{
+  if(e.key==='bastion-emerald-lock')lockVault(false,false);
+  if(e.key===LOCK_PREF&&vault)readPrefs();
+ });
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!autoBioAttempted)tryAutoBio();});
 }
 
 // TITAN: TOTP RFC 4226/6238, account guides, and local device verification.
@@ -1176,12 +1520,12 @@ let totpGeneration=0,qrStream=null,qrTimer=null,qrGeneration=0,pilotStep=0,pilot
 function stopQr(){++qrGeneration;clearTimeout(qrTimer);qrTimer=null;if(qrStream){qrStream.getTracks().forEach(t=>t.stop());qrStream=null;}$('qrVideo').srcObject=null;$('qrVideo').classList.add('hidden');}
 function clearTotpForm(){stopQr();$('totpForm').reset();$('totpEntry').replaceChildren();$('pilotInline').classList.add('hidden');document.querySelectorAll('.pilot-highlight').forEach(n=>n.classList.remove('pilot-highlight'));}
 function clearTitan(){clearEditorPilot();clearSettingsPilot();clearReauth();++totpGeneration;stopQr();for(const id of ['totpDialog','pilotDialog'])if($(id).open)$(id).close();clearTotpForm();$('totpList').replaceChildren();$('connectList').replaceChildren();pilotActive=false;}
-function openTotp(name='',guide=false){if(!vault||busy)return;clearTotpForm();$('totpName').value=name;const select=$('totpEntry');select.add(new Option(translateText("Без связи"),''));for (const e of vault.entries) select.add(new Option(e.ghost ? e.service + ' · 🔒' : e.service + ' — ' + e.login, e.id));$('totpDialog').showModal();pilotActive=guide;if(guide)pilotHint();}
+function openTotp(name='',guide=false){if(!vault||busy)return;clearTotpForm();$('totpName').value=name;const select=$('totpEntry');select.add(new Option(translateText("Без связи"),''));for (const e of vault.entries) select.add(new Option(e.ghost||conceal() ? e.service : e.service + ' — ' + e.login, e.id));$('totpDialog').showModal();pilotActive=guide;if(guide)pilotHint();}
 function pilotHint(){if(!pilotActive||!$('totpDialog').open)return;const n=$('totpName'),s=$('totpSecret');document.querySelectorAll('.pilot-highlight').forEach(x=>x.classList.remove('pilot-highlight'));let field=n,msg=translateText("1. Введи название аккаунта в подсвеченное поле.");if(n.value.trim()){field=s;msg=translateText("2. Вставь секретный ключ из настроек сервиса. Для QR нажми «Прочитать QR с фото» или «Сканировать камерой».");try{parseTotp(s.value);field=$('totpSave');msg=translateText("3. Ключ распознан. При желании выбери запись сейфа, затем нажми «Сохранить 2FA».");}catch{}}field.classList.add('pilot-highlight');$('pilotInline').textContent=msg;$('pilotInline').classList.remove('hidden');}
 async function saveTotp(e){e.preventDefault();if(!vault||busy)return;let t;try{t=parseTotp($('totpSecret').value);t.name=$('totpName').value.trim()||t.name;if(!t.name)throw new Error(translateText("Введи название аккаунта."));t.id=crypto.randomUUID();t.entryId=$('totpEntry').value;if(!validTotp(t))throw new Error(translateText("Проверь поля."));if((vault.totp||[]).length>=2000)throw new Error(translateText("Достигнут лимит кодов."));}catch(err){return toast(localizedError(err));}
   setBusy(true,$('totpSave'));try{await persistVault({...vault,totp:[...(vault.totp||[]),t]});$('totpDialog').close();clearTotpForm();pilotActive=false;if(vault){selectTab('auth');toast(translateText("Код сохранён. Введи его в исходном сервисе для подтверждения."));}}catch(err){toast(localizedError(err)||translateText("Ошибка сохранения."));}finally{setBusy(false,$('totpSave'));}}
 function protectedCode(code) {
-  if (code.ghost || !code.entryId) return !!code.ghost;
+  if(strict())return true; if (code.ghost || !code.entryId) return !!code.ghost;
   const owner = vault?.entries.find(entry => entry.id === code.entryId);
   return !owner || !!owner.ghost;
 }
@@ -1247,7 +1591,7 @@ function renderTotp() {
   }
   refreshTotp();
 }
-async function refreshTotp(){if(!vault||document.hidden||$('authPage').classList.contains('hidden'))return;const generation=totpGeneration;const now=Math.floor(Date.now()/1000);for(const node of $('totpList').querySelectorAll('[data-totp-id]')){const t=vault?.totp?.find(x=>x.id===node.dataset.totpId);if(!t)return;if(protectedCode(t)){node.textContent=translateText("🔒 Скрыт");delete node.dataset.code;delete node.dataset.slot;continue;}const slot=String(Math.floor(now/t.period));const left=t.period-now%t.period;node.nextElementSibling.value=left;node.nextElementSibling.nextElementSibling.textContent=translateText("Обновление через ")+left+translateText(" сек.");if(node.dataset.slot===slot)continue;try{const code=await totpCode(t,now);if(!vault||document.hidden||generation!==totpGeneration)return;node.textContent=code.slice(0,Math.ceil(code.length/2))+' '+code.slice(Math.ceil(code.length/2));node.dataset.code=code;node.dataset.slot=slot;}catch{node.textContent=translateText("Ошибка");}}}
+async function refreshTotp(){if(!vault||document.hidden||$('authPage').classList.contains('hidden'))return;const generation=totpGeneration;const now=Math.floor(Date.now()/1000);for(const node of $('totpList').querySelectorAll('[data-totp-id]')){const t=vault?.totp?.find(x=>x.id===node.dataset.totpId);if(!t)return;if(protectedCode(t)){node.textContent=translateText("Скрыт");delete node.dataset.code;delete node.dataset.slot;continue;}const slot=String(Math.floor(now/t.period));const left=t.period-now%t.period;node.nextElementSibling.value=left;node.nextElementSibling.nextElementSibling.textContent=translateText("Обновление через ")+left+translateText(" сек.");if(node.dataset.slot===slot)continue;try{const code=await totpCode(t,now);if(!vault||document.hidden||generation!==totpGeneration)return;node.textContent=code.slice(0,Math.ceil(code.length/2))+' '+code.slice(Math.ceil(code.length/2));node.dataset.code=code;node.dataset.slot=slot;}catch{node.textContent=translateText("Ошибка");}}}
 function acceptQr(raw){const parsed=parseTotp(raw);$('totpSecret').value=raw;if(parsed.name)$('totpName').value=parsed.name;$('qrStatus').textContent=translateText("QR распознан. Проверь название и сохрани код.");pilotHint();stopQr();}
 async function photoQr(file){if(!vault||!file||file.size>15e6)return toast(translateText("Выбери изображение до 15 МБ."));const generation=++qrGeneration;let bitmap;try{bitmap=await createImageBitmap(file);if(bitmap.width*bitmap.height>25e6)throw new Error(translateText("Изображение слишком большое."));let raw;if(window.BarcodeDetector){try{const results=await new BarcodeDetector({formats:['qr_code']}).detect(bitmap);if(results.length===1)raw=results[0].rawValue;}catch{}}if(!raw&&typeof decodeCleanQR==='function')raw=decodeCleanQR(bitmap);if(!raw)throw new Error(translateText("QR не распознан. Обрежь скриншот до одного QR с белой рамкой или вставь ключ вручную."));if(vault&&$('totpDialog').open&&generation===qrGeneration)acceptQr(raw);}catch(e){if(generation===qrGeneration)$('qrStatus').textContent=localizedError(e);}finally{bitmap?.close();}}
 async function cameraQr(){if(!vault||!$('totpDialog').open)return;stopQr();const generation=qrGeneration;if(!window.BarcodeDetector||!navigator.mediaDevices?.getUserMedia){$('qrStatus').textContent=translateText("Камера-сканер не поддерживается браузером. Сделай скриншот QR, загрузи фото или вставь ключ вручную.");return;}try{const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});if(generation!==qrGeneration||!vault||!$('totpDialog').open){stream.getTracks().forEach(t=>t.stop());return;}qrStream=stream;const video=$('qrVideo');video.srcObject=stream;video.classList.remove('hidden');await video.play();const detector=new BarcodeDetector({formats:['qr_code']});async function scan(){if(generation!==qrGeneration||!vault)return;try{const results=await detector.detect(video);if(generation!==qrGeneration)return;if(results.length===1){acceptQr(results[0].rawValue);return;}}catch(e){if(generation===qrGeneration){stopQr();$('qrStatus').textContent=translateText("Не удалось распознать QR. Используй фото или ключ.");}return;}qrTimer=setTimeout(scan,250);}scan();}catch(e){if(generation===qrGeneration){stopQr();$('qrStatus').textContent=translateText("Камера недоступна. Проверь разрешения или вставь ключ вручную.");}}}
@@ -1269,7 +1613,7 @@ function updateEditorPilot(){if(!editorGuide)return;const steps=[['service',tran
 function startEditorPilot(){editorGuide=1;updateEditorPilot();}
 function clearSettingsPilot(){settingsGuideStep=-1;$('settingsHint').classList.add('hidden');$('settingsPage').querySelectorAll('.pilot-highlight').forEach(x=>x.classList.remove('pilot-highlight'));}
 function startSettingsPilot(){settingsGuideStep=0;updateSettingsPilot();}
-function updateSettingsPilot(){if(settingsGuideStep<0)return;const steps=[['exportBtn',translateText("1. Нажми подсвеченную кнопку, подтверди личность и сохрани копию в «Файлы». Затем вернись сюда.")],['bioSetupBtn',translateText("2. Нажми подсвеченную кнопку, введи мастер-пароль и создай ключ доступа. Если уже настроено, можно пропустить.")],['idleLockSelect',translateText("3. Выбери время автоблокировки. Рекомендуем 1 или 5 минут.")],['bioTestBtn',translateText("4. Проверь быстрый вход. Сейф заблокируется, а ты сможешь войти с помощью биометрии или мастер-пароля.")]];$('settingsPage').querySelectorAll('.pilot-highlight').forEach(x=>x.classList.remove('pilot-highlight'));const [id,msg]=steps[settingsGuideStep];$(id).classList.add('pilot-highlight');const hint=$('settingsHint');hint.replaceChildren(make('span','',msg));if(settingsGuideStep<3){const btn=make('button','btn secondary small',translateText("Далее"));btn.type='button';btn.onclick=()=>{settingsGuideStep++;updateSettingsPilot();};hint.append(btn);}hint.classList.remove('hidden');$(id).scrollIntoView({block:'nearest'});}
+function updateSettingsPilot(){if(settingsGuideStep<0)return;const steps=[['exportBtn',translateText("1. Нажми подсвеченную кнопку, подтверди личность и сохрани копию в «Файлы». Затем вернись сюда.")],['bioSetupBtn',translateText("2. Нажми подсвеченную кнопку, введи мастер-пароль и создай ключ доступа. Если уже настроено, можно пропустить.")],['idleLockSelect',translateText("3. Выбери время автоблокировки. Рекомендуем 1 или 5 минут.")],['bioTestBtn',translateText("4. Проверь быстрый вход. Сейф заблокируется, а ты сможешь войти с помощью биометрии или мастер-пароля.")]];$('settingsPage').querySelectorAll('.pilot-highlight').forEach(x=>x.classList.remove('pilot-highlight'));const [id,msg]=steps[settingsGuideStep];selectTab(({exportBtn:'backup',idleLockSelect:'lock'})[id]||'face');$(id).classList.add('pilot-highlight');const hint=$('settingsHint');hint.replaceChildren(make('span','',msg));if(settingsGuideStep<3){const btn=make('button','btn secondary small',translateText("Далее"));btn.type='button';btn.onclick=()=>{settingsGuideStep++;updateSettingsPilot();};hint.append(btn);}hint.classList.remove('hidden');$(id).scrollIntoView({block:'nearest'});}
 function attachExtraPilot(){$('editorPilot').onclick=startEditorPilot;$('editor').addEventListener('close',clearEditorPilot);}
 let reauthAction = '', reauthOK = null, reauthEpoch = 0;
 function clearReauth() {
@@ -1363,7 +1707,7 @@ async function oneCopy(field,step,tid,approved=false){const e=entryForOne();if(!
 function dnaFields(e){return {email:e?.recovery?.email||'',phone:e?.recovery?.phone||'',provider:e?.recovery?.provider||''};}
 function openDNA(approved = false) {
   if (!vault || busy) return;
-  if (approved !== true && vault.entries.some(entry => entry.ghost)) return ghostAuthorize(() => openDNA(true));
+  if (approved !== true && (strict()||vault.entries.some(entry => entry.ghost))) return ghostAuthorize(() => openDNA(true));
   const select = $('dnaEntry');
   select.replaceChildren(new Option(translateText("Выбери аккаунт"),''));
   for (const entry of vault.entries) select.add(new Option(entry.service + ' — ' + entry.login, entry.id));
@@ -1385,8 +1729,8 @@ function mergeImported(current,source){const entries=[...current.entries],totp=[
 function mergeMessage(m){return formatText("Новых паролей: {0}. Новых 2FA: {1}. Повторов: {2}. Конфликтов (пропущено): {3}.",[m.added,m.addedTotp,m.duplicates,m.conflicts]) ;}
 async function previewMigration(){if(!vault||busy)return;const file=$('migrationFile').files?.[0];$('migrationFile').value='';migration=null;$('migrationCommit').disabled=true;if(!file)return;if(file.size>MAX_BACKUP_BYTES)return toast(translateText("Файл слишком большой."));const epoch=infinityEpoch;setBusy(true);try{const source=migrationEntries(await file.text());if(!activeInfinity(epoch)||!$('migrationDialog').open)return;const m=mergeImported(vault,source);migration={source};$('migrationPreview').textContent=mergeMessage(m)+translateText(" Не поддержано строк: ")+source.skipped+translateText(". Старые записи не изменятся.");$('migrationCommit').disabled=!m.added&&!m.addedTotp;}catch(e){infStatus('migrationPreview',localizedError(e));}finally{setBusy(false);}}
 async function commitMigration(){if(!vault||busy||!migration)return;const m=mergeImported(vault,migration.source);if(!confirm(mergeMessage(m)+translateText(" Добавить в сейф?")))return;setBusy(true);try{await persistVault(m.result);migration=null;$('migrationCommit').disabled=true;renderEntries();infStatus('migrationPreview',translateText("Готово. ")+mergeMessage(m)+translateText(" Удали незашифрованный CSV из «Файлов» и «Недавно удалённых»."));}catch(e){toast(localizedError(e));}finally{setBusy(false);}}
-function downloadInfinity(record,name){const url=URL.createObjectURL(new Blob([JSON.stringify(cleanEnvelope(record))],{type:'application/json'}));const a=make('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);}
-async function createTransfer(){if(!vault||busy)return;const epoch=infinityEpoch;setBusy(true);try{const code=Array.from(randomBytes(24),b=>b.toString(16).padStart(2,'0')).join('');const salt=randomBytes(16),k=await deriveKey(code,salt),record=await encryptVault(vault,k,salt);if(!validEnvelope(record))throw Error(translateText("Файл слишком большой."));if(!activeInfinity(epoch)||!$('transferDialog').open)return;transfer=record;infStatus('transferCode',code);drawInfinityQR(code,$('transferCanvas'));$('transferSave').disabled=false;infStatus('transferStatus',translateText("Сохрани файл и передай его на новый телефон. QR/код передай отдельно. Не фотографируй их без необходимости."));}catch(e){toast(localizedError(e));}finally{setBusy(false);}}
+function downloadInfinity(record,name){const url=URL.createObjectURL(new Blob([JSON.stringify(cleanEnvelope(record))],{type:'application/json'}));const a=make('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();if(a.download.startsWith('BASTION-encrypted-')){try{localStorage.setItem(backupKey,JSON.stringify({salt:envelope.salt,at:Date.now()}));}catch{}refreshReminders();}setTimeout(()=>URL.revokeObjectURL(url),10000);}
+async function createTransfer(){if(!vault||busy)return;const epoch=infinityEpoch;setBusy(true);try{const code=Array.from(randomBytes(24),b=>b.toString(16).padStart(2,'0')).join('');const {record}=await createEnvelope(vault,code,'transfer');if(!validEnvelope(record))throw Error(translateText("Файл слишком большой."));if(!activeInfinity(epoch)||!$('transferDialog').open)return;transfer=record;infStatus('transferCode',code);drawInfinityQR(code,$('transferCanvas'));$('transferSave').disabled=false;infStatus('transferStatus',translateText("Сохрани файл и передай его на новый телефон. QR/код передай отдельно. Не фотографируй их без необходимости."));}catch(e){toast(localizedError(e));}finally{setBusy(false);}}
 async function selectEncryptedFile(id,kind){const file=$(id).files?.[0];$(id).value='';if(!vault||busy||!file)return;incoming=null;const epoch=infinityEpoch;const status=kind==='verify'?'verifyStatus':'transferStatus';if(kind==='transfer')$('transferReceive').disabled=true;if(file.size>MAX_BACKUP_FILE_BYTES)return infStatus(status,translateText("Файл слишком большой."));setBusy(true);try{const rec=cleanEnvelope(JSON.parse(await file.text()));if(!activeInfinity(epoch)||!$(kind==='verify'?'verifyDialog':'transferDialog').open)return;incoming={kind,rec};infStatus(status,translateText("Файл выбран. Введи ")+(kind==='verify'?translateText("мастер-пароль копии."):translateText("код переноса.")));if(kind==='transfer')$('transferReceive').disabled=false;}catch(e){infStatus(status,localizedError(e));}finally{setBusy(false);}}
 function matchingRecords(current, backup, fields) {
   const byId = new Map(backup.map(item => [item.id, item]));
@@ -1422,30 +1766,31 @@ async function verifyInfinity(event) {
 async function receiveInfinity(e){e.preventDefault();if(!vault||busy||incoming?.kind!=='transfer')return;const pass=$('transferPass').value.trim().toLowerCase();$('transferPass').value='';if(!/^[0-9a-f]{48}$/.test(pass))return toast(translateText("Нужен код из 48 символов."));const epoch=infinityEpoch;setBusy(true);try{const r=await decryptEnvelope(incoming.rec,pass);if(!activeInfinity(epoch)||!$('transferDialog').open)return;const m=!vault.entries.length&&!(vault.totp||[]).length&&!(vault.history||[]).length?{result:r.decoded,added:r.decoded.entries.length,addedTotp:(r.decoded.totp||[]).length,duplicates:0,conflicts:0}:mergeImported(vault,r.decoded);if(!confirm(mergeMessage(m)+translateText(" Добавить в сейф? Существующие записи не будут заменены.")))return;await persistVault(m.result);incoming=null;$('transferReceive').disabled=true;renderEntries();infStatus('transferStatus',translateText("Перенос завершён. ")+mergeMessage(m)+translateText(" Удали временный файл и код."));}catch(err){infStatus('transferStatus',localizedError(err));}finally{setBusy(false);}}
 async function transferQR(){const file=$('transferQRFile').files?.[0];$('transferQRFile').value='';if(!file||!vault||busy||file.size>15e6)return;const epoch=infinityEpoch;let bmp;setBusy(true);try{bmp=await createImageBitmap(file);if(bmp.width*bmp.height>25e6)throw Error(translateText("Изображение слишком большое."));let raw;try{if(window.BarcodeDetector){const a=await new BarcodeDetector({formats:['qr_code']}).detect(bmp);if(a.length===1)raw=a[0].rawValue;}}catch{}if(!raw)raw=decodeCleanQR(bmp);if(!/^[0-9a-f]{48}$/.test(raw||''))throw Error(translateText("QR не распознан. Введи код вручную."));if(activeInfinity(epoch)&&$('transferDialog').open)$('transferPass').value=raw;}catch(e){toast(localizedError(e));}finally{bmp?.close();setBusy(false);}}
 function attachInfinity(){for(const id of ['oneDialog','dnaDialog','migrationDialog','transferDialog','verifyDialog','autofillDialog']){$(id).querySelector('.inf-close').onclick=()=>$(id).close();$(id).addEventListener('close',()=>{if($(id).open)return;++infinityEpoch;if(id==='oneDialog'){$('oneContent').replaceChildren();oneId='';}if(id==='dnaDialog'){for(const x of ['dnaEmail','dnaPhone','dnaProvider'])$(x).value='';$('dnaEntry').replaceChildren();$('dnaList').replaceChildren();}if(id==='migrationDialog'){migration=null;$('migrationFile').value='';$('migrationCommit').disabled=true;infStatus('migrationPreview','');}if(id==='verifyDialog'){incoming=null;$('verifyPass').value='';infStatus('verifyStatus','');}if(id==='transferDialog'){incoming=null;transfer=null;$('transferPass').value='';infStatus('transferCode','');infStatus('transferStatus','');$('transferCanvas').width=1;$('transferCanvas').height=1;$('transferSave').disabled=true;$('transferReceive').disabled=true;}});}
-$('dnaBtn').onclick=openDNA;$('dnaEntry').onchange=loadDNA;$('dnaSave').onclick=saveDNA;$('migrationBtn').onclick=()=>openInfinity('migrationDialog');$('migrationFile').onchange=previewMigration;$('migrationCommit').onclick=commitMigration;$('transferBtn').onclick=()=>openInfinity('transferDialog');$('transferCreate').onclick=()=>{$('transferDialog').close();openReauth('transfer');};$('transferSave').onclick=()=>{if(vault&&transfer)downloadInfinity(transfer,'BASTION-transfer.bastion');};$('transferFile').onchange=()=>selectEncryptedFile('transferFile','transfer');$('transferForm').onsubmit=receiveInfinity;$('transferQRFile').onchange=transferQR;$('verifyBtn').onclick=()=>openInfinity('verifyDialog');$('verifyFile').onchange=()=>selectEncryptedFile('verifyFile','verify');$('verifyForm').onsubmit=verifyInfinity;$('autofillBtn').onclick=()=>openInfinity('autofillDialog');$('autofillOne').onclick=()=>$('autofillDialog').close();}
+$('dnaBtn').onclick=openDNA;$('dnaEntry').onchange=loadDNA;$('dnaSave').onclick=saveDNA;$('migrationBtn').onclick=()=>openInfinity('migrationDialog');$('migrationFile').onchange=previewMigration;$('migrationCommit').onclick=commitMigration;$('transferBtn').onclick=()=>openInfinity('transferDialog');$('transferCreate').onclick=()=>{$('transferDialog').close();openReauth('transfer');};$('transferSave').onclick=()=>{if(vault&&transfer)downloadInfinity(transfer,'BASTION-transfer.bastion');};$('transferFile').onchange=()=>selectEncryptedFile('transferFile','transfer');$('transferForm').onsubmit=receiveInfinity;$('transferQRFile').onchange=transferQR;$('verifyFile').onchange=()=>selectEncryptedFile('verifyFile','verify');$('verifyForm').onsubmit=verifyInfinity;$('autofillBtn').onclick=()=>openInfinity('autofillDialog');$('autofillOne').onclick=()=>$('autofillDialog').close();}
 
 // EVOLUTION: local-only, same encrypted envelope and origin.
 const EVO_KINDS={login:['Аккаунт','Логин / e-mail','Пароль','Заметки'],wifi:['Wi-Fi','Имя сети (SSID)','Пароль Wi-Fi','Заметки'],card:['Карта','Последние 4 цифры / название','Номер карты (без CVV)','Срок действия / заметки'],document:['Документ','Тип / владелец','Номер документа','Текст документа (без вложений)'],api:['API-ключ','Имя ключа / проекта','Секретный ключ','Права / срок действия'],recovery:['Коды восстановления','Аккаунт','Код (необязательно)','Список кодов'],note:['Заметка','Тема','Секрет (необязательно)','Текст заметки'],pin:['PIN','Назначение','PIN-код','Заметки']};
 let ghostPending=null,ghostTimer=0,evoEpoch=0,syncRecord=null,syncIncoming=null;
 
+function liveTrash(v){return (v.trash||[]).filter(t=>t.at>=Date.now()-(v.preferences?.trashDays||30)*day);}
 function historyDays(v){return v?.historyDays||0;}
-function entrySnapshot(e){const {id,service,login,password,url,notes,kind,ghost,favorite,createdAt,updatedAt,recovery}=e;return {id,service,login,password,url,notes,kind:kind||'login',ghost:!!ghost,favorite:!!favorite,createdAt,updatedAt,recovery};}
-function entryValue(e){return JSON.stringify([e.service,e.login,e.password,e.url,e.notes,e.kind||'login',!!e.ghost,e.recovery||{}]);}
+function entrySnapshot(e){const {id,service,login,password,url,notes,kind,ghost,favorite,createdAt,updatedAt,recovery}=e;return {category:e.category,tint:e.tint,due:e.due,pin:e.pin,id,service,login,password,url,notes,kind:kind||'login',ghost:!!ghost,favorite:!!favorite,createdAt,updatedAt,recovery};}
+function entryValue(e){return JSON.stringify([e.service,e.login,e.password,e.url,e.notes,e.kind||'login',!!e.ghost,e.recovery||{},e.category,e.due,e.pin,e.tint]);}
 function pruneHistory(list,days,now=Date.now()){if(!days)return [];const counts=new Map();return [...list].filter(h=>h.at>=now-days*86400000&&h.at<=now).sort((a,b)=>b.at-a.at).filter(h=>{let c=counts.get(h.entry.id)||0;counts.set(h.entry.id,c+1);return c<5;}).slice(0,1000);}
 function evolveHistory(old,next){const days=historyDays(next);if(!days)return next.history||next.historyDays!==undefined?{...next,history:[]}:next;let history=[...(next.history||[])];if(old){const byId=new Map(next.entries.map(e=>[e.id,e]));for(const e of old.entries){const n=byId.get(e.id);if(!n||entryValue(e)!==entryValue(n))history.unshift({hid:crypto.randomUUID(),at:Date.now(),reason:n?'change':'delete',entry:entrySnapshot(e)});}}return {...next,history:pruneHistory(history,days)};}
-function protectedEntry(id){return !!vault?.entries.find(e=>e.id===id)?.ghost;}
+function protectedEntry(id){return strict()||!!vault?.entries.find(e=>e.id===id)?.ghost;}
 function ghostAuthorize(callback,action='ghost'){if(!vault||busy||document.hidden)return;openReauth(action);ghostPending=callback;$('reauthMessage').textContent=translateText("Подтверди личность для доступа к защищённым данным.");}
 function ghostCopy(id,field){const run=()=>{const e=vault?.entries.find(x=>x.id===id);if(e&&e[field])copyToClipboard(e[field],field==='login'?translateText("Логин"):translateText("Секрет"));};if(protectedEntry(id))ghostAuthorize(run);else run();}
 function maskGhost(){clearTimeout(ghostTimer);$('secret').type='password';$('showSecret').textContent=translateText(translateText("Показать"));}
 function applyEntryKind(){const k=$('entryKind').value,labels=EVO_KINDS[k]||EVO_KINDS.login;for(const [i,id] of ['login','secret','notes'].entries()){const l=document.querySelector('label[for="'+id+'"]');if(l)l.textContent=translateText(labels[i+1]);} $('secret').placeholder=translateText(labels[2]);}
 function clearEvolution(){++evoEpoch;ghostPending=null;maskGhost();syncRecord=null;syncIncoming=null;for(const id of ['historyDialog','syncDialog','mergeDialog'])if($(id).open)$(id).close();for(const id of ['historyList','syncEntries','syncReview','mergeList'])$(id).replaceChildren();$('syncPass').value='';$('syncFile').value='';$('syncStatus').textContent='';$('syncApply').disabled=true;}
-function showHistory(){if(!vault||busy)return;$('historyRetention').value=String(historyDays(vault));renderHistory();$('historyDialog').showModal();}
-function renderHistory(){const root=$('historyList');root.replaceChildren();if(!vault)return;const list=pruneHistory(vault.history||[],historyDays(vault));if(!list.length)root.append(make('p','titan-muted',translateText("Нет сохранённых версий.")));for(const h of list){const card=make('article','titan-card');card.append(make('strong','',h.entry.service),make('p','titan-muted',(h.reason==='delete'?translateText("Удалена"):translateText("Предыдущая версия"))+' · '+new Date(h.at).toLocaleString('ru-RU')),infButton(translateText("Восстановить"),()=>{ $('historyDialog').close();ghostAuthorize(()=>restoreHistory(h.hid)); }));root.append(card);}}
+function showHistory(id=null){historyFor=typeof id==='string'?id:null;if(!vault||busy)return;$('historyRetention').value=String(historyDays(vault));renderHistory();$('historyDialog').showModal();}
+function renderHistory(){const root=$('historyList');root.replaceChildren();if(!vault)return;const list=pruneHistory(vault.history||[],historyDays(vault)).filter(h=>!historyFor||h.entry.id===historyFor);if(!list.length)root.append(make('p','titan-muted',translateText("Нет сохранённых версий.")));for(const h of list){const card=make('article','titan-card');card.append(make('strong','',h.entry.service),make('p','titan-muted',(h.reason==='delete'?translateText("Удалена"):translateText("Предыдущая версия"))+' · '+new Date(h.at).toLocaleString('ru-RU')),infButton('Просмотр',()=>ghostAuthorize(()=>{showFields($('past'),h.entry);$('version').showModal();})),infButton(translateText("Восстановить"),()=>{ $('detail').close();$('historyDialog').close();ghostAuthorize(()=>restoreHistory(h.hid)); }));root.append(card);}}
 async function restoreHistory(hid){if(!vault||busy)return;const h=pruneHistory(vault.history||[],historyDays(vault)).find(x=>x.hid===hid);if(!h)return;const old=vault.entries.find(x=>x.id===h.entry.id);if(!confirm(translateText("Восстановить «")+h.entry.service+'»? '+(old?translateText("Текущая версия будет заменена, а её копия останется в истории."):translateText("Будет возвращена удалённая запись."))))return;const entry={...h.entry,ghost:!!old?.ghost||!!h.entry.ghost,updatedAt:new Date().toISOString()};await evoSave({...vault,entries:old?vault.entries.map(e=>e.id===entry.id?entry:e):[...vault.entries,entry]},translateText("Запись восстановлена. Проверь актуальность пароля и 2FA."));}
 async function evoSave(next,msg){if(!vault||busy)return false;setBusy(true);try{await persistVault(next);if(vault){renderEntries();toast(msg);}return true;}catch(e){toast(localizedError(e)||translateText("Не удалось сохранить."));return false;}finally{setBusy(false);}}
-function syncEntries(){const root=$('syncEntries');root.replaceChildren();if(!vault)return;const cutoff=$('syncSince').value?new Date($('syncSince').value+'T00:00:00').valueOf():0;for(const e of vault.entries){if(cutoff&&Date.parse(e.updatedAt||e.createdAt||'')<cutoff)continue;const l=make('label','checklabel');const c=make('input');c.type='checkbox';c.value=e.id;c.className='sync-choice';l.append(c,document.createTextNode(e.service+(e.ghost?' · 🔒':'')));root.append(l);}}
+function syncEntries(){const root=$('syncEntries');root.replaceChildren();if(!vault)return;const cutoff=$('syncSince').value?new Date($('syncSince').value+'T00:00:00').valueOf():0;for(const e of vault.entries){if(cutoff&&Date.parse(e.updatedAt||e.createdAt||'')<cutoff)continue;const l=make('label','checklabel');const c=make('input');c.type='checkbox';c.value=e.id;c.className='sync-choice';l.append(c,document.createTextNode(e.service+(e.ghost?' · GHOST':'')));root.append(l);}}
 function syncSubset(v,ids){const set=new Set(ids);return {schema:1,entries:v.entries.filter(e=>set.has(e.id)),totp:(v.totp||[]).filter(t=>set.has(t.entryId))};}
-async function exportSync(ids){if(!vault||busy)return;setBusy(true);const k=key,salt=bytesFromBase64(envelope.salt),epoch=evoEpoch;try{const snapshot=syncSubset(vault,ids);const record=await encryptVault(snapshot,k,salt);if(!validEnvelope(record))throw Error(translateText("Файл слишком большой."));if(vault&&key===k&&!document.hidden&&epoch===evoEpoch)downloadInfinity(record,'BASTION-sync-'+new Date().toISOString().slice(0,10)+'.bastion');}catch(e){toast(localizedError(e));}finally{setBusy(false);}}
+async function exportSync(ids){if(!vault||busy)return;setBusy(true);const k=key,salt=bytesFromBase64(envelope.salt),epoch=evoEpoch;try{const snapshot=syncSubset(vault,ids);const record=await encryptVault(snapshot,k,envelope,'sync');if(!validEnvelope(record))throw Error(translateText("Файл слишком большой."));if(vault&&key===k&&!document.hidden&&epoch===evoEpoch)downloadInfinity(record,'BASTION-sync-'+new Date().toISOString().slice(0,10)+'.bastion');}catch(e){toast(localizedError(e));}finally{setBusy(false);}}
 function syncPlan(current,source){const byId=new Map(current.entries.map(e=>[e.id,e]));const byIdentity=new Map(current.entries.map(e=>[entryIdentity(e),e]));return source.entries.map(e=>{const old=byId.get(e.id);const match=byIdentity.get(entryIdentity(e));return {entry:e,old,kind:old?(match&&match.id!==old.id?'conflict':entryValue(old)===entryValue(e)?'same':'update'):match?'conflict':'new'};});}
 function applySync(current,source,selected){const ids=new Set(selected),plan=syncPlan(current,source),entries=[...current.entries],idMap=new Map();let updates=0,added=0,addedTotp=0,skipped=0;for(const p of plan){const e=p.entry;if(!ids.has(e.id)||p.kind==='conflict'){skipped++;continue;}if(p.kind==='new'){if(entries.some(x=>entryIdentity(x)===entryIdentity(e))){skipped++;continue;}entries.push(e);added++;}else if(p.kind==='update'){const idx=entries.findIndex(x=>x.id===e.id);if(entries.some(x=>x.id!==e.id&&entryIdentity(x)===entryIdentity(e))){skipped++;continue;}entries[idx]={...e,ghost:!!e.ghost||!!entries[idx].ghost,favorite:!!e.favorite||!!entries[idx].favorite,updatedAt:new Date().toISOString()};updates++;}idMap.set(e.id,e.id);}const totp=[...(current.totp||[])];for(const t of source.totp||[]){if(!idMap.has(t.entryId))continue;if(totp.some(x=>x.id===t.id||x.entryId===t.entryId&&x.name===t.name)){skipped++;continue;}totp.push(t);addedTotp++;}return {result:{...current,entries,totp},added,updates,addedTotp,skipped};}
 function reviewSync(){const root=$('syncReview');root.replaceChildren();if(!vault||!syncIncoming)return;for(const p of syncPlan(vault,syncIncoming)){const l=make('label','checklabel');const c=make('input');c.type='checkbox';c.value=p.entry.id;c.className='sync-review-choice';c.disabled=p.kind==='conflict';c.checked=p.kind==='new'||p.kind==='same';l.append(c,document.createTextNode(p.entry.service+' — '+({new:translateText("новая запись"),same:translateText("без изменения, проверить 2FA"),update:translateText("замена текущих данных (подтверди вручную)"),conflict:translateText("другой ID / совпадение, используй MERGE")}[p.kind])));root.append(l);}$('syncApply').disabled=false;}
@@ -1473,11 +1818,10 @@ function attachEvolution(){ $('entryKind').onchange=()=>{applyEntryKind();if(['c
  $('mergeBtn').onclick = () => {
    if (!vault || busy) return;
    const show = () => { renderMerge(); $('mergeDialog').showModal(); };
-   if (mergePairs(vault).some(entries => entries.some(entry => entry.ghost))) ghostAuthorize(show);
+   if (strict()||mergePairs(vault).some(entries => entries.some(entry => entry.ghost))) ghostAuthorize(show);
    else show();
  };
 }
-
 
 // FORTRESS GLASS — local interface and automatic opt-out passkey request.
 const AUTO_BIO_KEY='bastion-auto-bio-v092';
@@ -1488,21 +1832,8 @@ function tryAutoBio(){
  if(autoBioAttempted||!autoBioEnabled()||!hasVault||!bioAvailable()||!bioConfig()||vault||busy||document.hidden||!$('languageSetup').classList.contains('hidden')||$('unlockView').classList.contains('hidden'))return;
  autoBioAttempted=true;unlockBiometric(true);
 }
-function refreshHome(){if(!vault)return;$('homeVaultCount').textContent=String(vault.entries.filter(e=>!e.kind||e.kind==='login').length)+' '+translateText(translateText("записей"));$('homeAuthCount').textContent=String((vault.totp||[]).length)+' '+translateText(translateText("кодов"));}
+
 function onePicker(){if(!vault||busy)return;const root=$('onePickerList');root.replaceChildren();for(const e of vault.entries.filter(e=>!e.kind||e.kind==='login')){const b=make('button','btn secondary',e.service);b.type='button';b.onclick=()=>{$('onePicker').close();openOne(e.id);};root.append(b);}if(!root.children.length)root.append(make('p','',translateText(translateText("Нет аккаунтов для входа."))));$('onePicker').showModal();}
-function attachFortress(){
- $('homeOne').onclick=onePicker;$('onePickerClose').onclick=()=>$('onePicker').close();$('onePicker').addEventListener('close',()=>$('onePickerList').replaceChildren());
- $('homeDNA').onclick=()=>$('dnaBtn').click();$('homeHistory').onclick=()=> $('historyBtn').click();$('homeSync').onclick=()=> $('syncBtn').click();$('homeUniversal').onclick=()=>{$('vaultKindFilter').value='all';selectTab('vault');renderEntries();};
- $('homeVault').onclick=()=>{$('vaultKindFilter').value='login';renderEntries();};
- $('vaultKindFilter').onchange=renderEntries;
- $('homeSearch').addEventListener('input',()=>{if(!vault)return;const q=$('homeSearch').value;$('vaultKindFilter').value='all';selectTab('vault');$('search').value=q;renderEntries();$('search').focus();$('homeSearch').value='';});
- $('autoBioPref').checked=autoBioEnabled();$('autoBioPref').onchange=()=>{try{localStorage.setItem(AUTO_BIO_KEY,$('autoBioPref').checked?'on':'off');}catch{$('autoBioPref').checked=autoBioEnabled();}};
- $('cancelAutoBio').onclick=cancelAutoRequest;$('unlockMaster').addEventListener('focus',cancelAutoRequest);
- $('languageSearch').addEventListener('input',()=>{const q=$('languageSearch').value.trim().toLowerCase();for(const o of $('languageSelect').options)o.hidden=!!q&&!o.textContent.toLowerCase().includes(q)&&!o.value.includes(q)&&!languageSearchNames(o.value).includes(q);const found=[...$('languageSelect').options].find(o=>!o.hidden);if(found)$('languageSelect').value=found.value;});
- document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!autoBioAttempted)tryAutoBio();});
-}
-
-
 
 init();
 })();

@@ -1,47 +1,51 @@
 'use strict';
 const ROOT = new URL('./', self.registration.scope);
 const PREFIX = 'bastion-shell/' + encodeURIComponent(ROOT.href) + '/';
-const CACHE = PREFIX + '1.0.0-rc.1-'+'54752ecca16417';
+const CACHE=PREFIX+'emerald-ed5f1ccefa0f6c4b5765';
 const files = [
   [
     "index.html",
-    "sha384-2v0hpMUmFXv3ydHLdAfEm+Jr8z2R7gwqyf+PU0EJzD05ZEIzsdMjH9NYGlJIPMDH"
+    "sha384-w+7xrXq+wKGyme9YX3w771GLtjPJ4T95JlZQ0711YGoHImW4VGlMaMKhD4rnduON"
   ],
   [
-    "styles.css?v=100rc1",
-    "sha384-t85h4AXcKXql6kqtrdmlQjoNMhFQY9GPucBa58iz4bZgDmmhTolW1GCWn//FQzvT"
+    "styles.css?v=200e1",
+    "sha384-kG3CDPniQTAQgE0jFLoBbHsTzOfvX0GnteIIzlXnliglaqCFEpYYYvnXdri8rnPL"
   ],
   [
-    "qr-clean.js?v=100rc1",
+    "qr-clean.js?v=200e1",
     "sha384-cp5nixUzmo5NtojWw0v+qABZdsLzvVaQeZzGNchuARElrNSdEAwSnCYRVkdMO2SN"
   ],
   [
-    "qr-encode.js?v=100rc1",
+    "qr-encode.js?v=200e1",
     "sha384-WaAD2n6jbmPNLFfehr5R1r9mCVNbK4ItY1vYBGItUzaZya8Crhbr7gywd5c5nfy5"
   ],
   [
-    "locales.js?v=100rc1",
+    "locales.js?v=200e1",
     "sha384-6otPVTYA3AnaU6IXvixHaQ9NMcR1bBmHML6+mtqk9PWqryaQqmLWe8obDDWQnO2k"
   ],
   [
-    "app.js?v=100rc1",
-    "sha384-o1YotA5Z4I1m4oPRXNk0F6DWZcA5gQybQYFn9s9seAjbhVJFFfqKPvt8cGsvn7fB"
+    "app.js?v=200e1",
+    "sha384-3F7O0Xnxj/1B4WEikD6ftWXkRcUlYnESIrWJugBQXqjjI3nOGLCprLnslT4FNgzM"
+  ],
+  [
+    "vault-worker.js?v=200e1",
+    "sha384-0YNGdYvy9CsrVQjwI7uzc8kyInlwycBtyC3B4BRN6ObQVd678PSvhYFcrftlMQUl"
   ],
   [
     "manifest.webmanifest",
-    "sha384-bczlXiSWSX4Oh2nl778H9gE/EZyPHMwWFJa3kplGfTbAbffVvS7Vuvwq4ZINBIj1"
+    "sha384-ArE+AbsJKH+tmXz4dbQlZ9btIWfwufHqn3r7h0UzjqNnP5WBmxLo2y6Bm2uu6/4P"
   ],
   [
     "icon-192.png",
-    "sha384-Zh9L2zlbXCgHIiGYe9clM3rlJaEk9bJktTrC9w6mw9onm/kVuCIodV/Pa/e2BPhh"
+    "sha384-MVVbItRWVcmfiDzkPgaF8DnTNY3C5HnMMKwwQG4NurxBFFMNE5Rr6+Pkt1xH2R2l"
   ],
   [
     "icon-512.png",
-    "sha384-Da7IxFglfI4KpHnw0bFpHMMHfV8D/PKqnQ2VtQRaWMZkMHDvYCSqTmsgZMhXAPLp"
+    "sha384-8bPOQLRbPJ/jURMDM9gb3WlGH3iA2AV01sFPTABllYVZt8hK1/4tB6I7MWYCUSwU"
   ],
   [
     "shield.svg",
-    "sha384-uDcUUtoM+ybDhrNi4AxhO4/wvWcCKk77dOPCxDyz1vMKxVoWr8vg0WNw7zBtCCEr"
+    "sha384-3gO44p3l2HrSYHJq+P5WUSFya1rhbxkbCvRPHAH9IfEl4NIl+8Ux5Wb76lJsnghE"
   ]
 ];
 const shell = new Map(files.map(([name, integrity]) => [new URL(name, ROOT).href, integrity]));

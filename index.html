@@ -1,124 +1,292 @@
-<!DOCTYPE html>
-
+<!doctype html>
 <html class="booting" lang="ru">
 <head>
-<meta charset="utf-8"/>
-<meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
-<meta content="#080D12" name="theme-color"/>
-<meta content="yes" name="apple-mobile-web-app-capable"/>
-<meta content="black-translucent" name="apple-mobile-web-app-status-bar-style"/>
-<meta content="BASTION" name="apple-mobile-web-app-title"/>
-<meta content="Локальный зашифрованный сейф паролей без облачной синхронизации." name="description"/>
-<meta content="default-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'; img-src 'self'; connect-src 'none'; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self'; media-src 'self' blob:" http-equiv="Content-Security-Policy"/>
-<meta content="no-referrer" name="referrer"/>
-<link href="./manifest.webmanifest" rel="manifest"/>
-<link href="./icon-192.png" rel="apple-touch-icon"/>
-<link href="./icon-192.png" rel="icon" type="image/png"/>
-<link integrity="sha384-t85h4AXcKXql6kqtrdmlQjoNMhFQY9GPucBa58iz4bZgDmmhTolW1GCWn//FQzvT" href="./styles.css?v=100rc1" rel="stylesheet"/>
-<script defer="" integrity="sha384-cp5nixUzmo5NtojWw0v+qABZdsLzvVaQeZzGNchuARElrNSdEAwSnCYRVkdMO2SN" src="./qr-clean.js?v=100rc1"></script>
-<script defer="" integrity="sha384-WaAD2n6jbmPNLFfehr5R1r9mCVNbK4ItY1vYBGItUzaZya8Crhbr7gywd5c5nfy5" src="./qr-encode.js?v=100rc1"></script>
-<script defer="" integrity="sha384-6otPVTYA3AnaU6IXvixHaQ9NMcR1bBmHML6+mtqk9PWqryaQqmLWe8obDDWQnO2k" src="./locales.js?v=100rc1"></script>
-<script defer="" integrity="sha384-o1YotA5Z4I1m4oPRXNk0F6DWZcA5gQybQYFn9s9seAjbhVJFFfqKPvt8cGsvn7fB" src="./app.js?v=100rc1"></script>
-<title>BASTION VAULT — приватный сейф</title>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport">
+<meta content="#050B09" name="theme-color">
+<meta content="yes" name="apple-mobile-web-app-capable">
+<meta content="black-translucent" name="apple-mobile-web-app-status-bar-style">
+<meta content="BASTION" name="apple-mobile-web-app-title">
+<meta content="Локальный зашифрованный сейф паролей без облачной синхронизации." name="description">
+<meta content="default-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'; img-src 'self'; connect-src 'none'; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self'; media-src 'self' blob:" http-equiv="Content-Security-Policy">
+<meta content="no-referrer" name="referrer">
+<link href="./manifest.webmanifest" rel="manifest">
+<link href="./icon-192.png" rel="apple-touch-icon">
+<link href="./icon-192.png" rel="icon" type="image/png">
+<link integrity="sha384-kG3CDPniQTAQgE0jFLoBbHsTzOfvX0GnteIIzlXnliglaqCFEpYYYvnXdri8rnPL" href="./styles.css?v=200e1" rel="stylesheet">
+<script defer integrity="sha384-cp5nixUzmo5NtojWw0v+qABZdsLzvVaQeZzGNchuARElrNSdEAwSnCYRVkdMO2SN" src="./qr-clean.js?v=200e1"></script>
+<script defer integrity="sha384-WaAD2n6jbmPNLFfehr5R1r9mCVNbK4ItY1vYBGItUzaZya8Crhbr7gywd5c5nfy5" src="./qr-encode.js?v=200e1"></script>
+<script defer integrity="sha384-6otPVTYA3AnaU6IXvixHaQ9NMcR1bBmHML6+mtqk9PWqryaQqmLWe8obDDWQnO2k" src="./locales.js?v=200e1"></script>
+<script defer integrity="sha384-3F7O0Xnxj/1B4WEikD6ftWXkRcUlYnESIrWJugBQXqjjI3nOGLCprLnslT4FNgzM" src="./app.js?v=200e1"></script>
+<title>BASTION VAULT 2.0 · Emerald</title>
 </head>
 <body>
 <p id="startupNotice" role="status">BASTION VAULT · Загрузка. Если сейф не открылся, закрой приложение и открой снова с интернетом.</p>
 <div class="ambient"></div>
 <main class="shell">
 <header class="topbar">
-<div class="brand"><div aria-hidden="true" class="logo"><img alt="" src="./shield.svg"/></div><div><div class="brand-name">BASTION <span>VAULT</span></div><div class="brand-sub">PRIVATE PASSWORD MANAGER</div></div></div>
-<button class="btn small ghost hidden" id="lockBtn" type="button">🔒 Закрыть</button><button class="btn small ghost" id="langSettingsBtn" type="button">🌐 RU</button>
+<div id="brand"><img alt="" src="./shield.svg" width="32" height="36">BASTION</div>
+<button class="subtle hidden" data-icon="back" id="backPage">Назад</button>
+<button class="hidden" id="lockBtn" data-icon="lock" aria-label="Заблокировать"></button>
+<button class="subtle" id="langSettingsBtn" data-icon="globe" aria-label="Язык"><span id="langLabel">RU</span></button>
 </header>
-<section class="release-notice" aria-label="Public beta"><strong>BASTION • PUBLIC BETA / 1.0 RC1</strong><p>Только тестовые данные до независимого аудита. / Test data only until independent audit.</p><details><summary>Риски и приватность / Risks &amp; privacy</summary><p>Сейф хранится в браузере. Очистка данных, потеря телефона или смена адреса сайта могут сделать записи недоступными. Храни зашифрованные копии отдельно. / Browser storage can be lost; keep encrypted backups separately.</p><p>Мастер-пароль нельзя восстановить. Хостинг получает обычные сетевые данные при загрузке приложения. Не отправляй пароли или копии в поддержку. / No password recovery; hosting sees normal connection metadata. Never send secrets to support.</p><p>Биометрия зависит от устройства и браузера. Системное автозаполнение не поддерживается. / Biometric access depends on browser and device; no system-wide autofill.</p></details></section>
+
 <section aria-live="polite" class="panel hidden" id="unsupported">
 <h1>Нужен защищённый браузер</h1><p>Для шифрования требуются HTTPS, Web Crypto и локальная база IndexedDB. Открой приложение через HTTPS в Safari.</p>
 </section>
-<section class="panel language-setup hidden" id="languageSetup"><div class="eyebrow">SETUP // 01</div><h1>🌐 LANGUAGE PROTOCOL</h1><p id="languageWelcome">Выберите язык интерфейса / Choose interface language</p><div class="lang-options"><button class="btn secondary" id="systemLanguageBtn" type="button">📱 Язык устройства / Device language</button><button class="btn secondary" id="manualLanguageBtn" type="button">🌍 Выбрать вручную / Choose manually</button></div><label class="hidden" for="languageSelect" id="languageSelectLabel">Язык / Language</label><label class="hidden" for="languageSearch" id="languageSearchLabel">Поиск языка / Find language</label><input autocomplete="off" class="hidden" id="languageSearch" placeholder="Русский / English" type="search"/><select class="hidden" id="languageSelect"><option value="ru">Русский</option><option value="en">English</option></select><p class="hint">Доступны русский и английский. Часть новых сообщений пока на русском. / Russian and English available; some new messages remain in Russian.</p><button class="btn primary full" id="languageContinueBtn" type="button">Продолжить / Continue</button></section><section class="gate" id="gate">
-<div aria-hidden="true" class="hero-shield"><img alt="" src="./shield.svg"/></div>
+<section class="panel language-setup hidden" id="languageSetup"><h1>Язык / Language</h1><p id="languageWelcome">Выберите язык интерфейса / Choose interface language</p><div class="lang-options"><button class="btn secondary" id="systemLanguageBtn" type="button">Язык устройства / Device language</button><button class="btn secondary" id="manualLanguageBtn" type="button">Выбрать вручную / Choose manually</button></div><label class="hidden" for="languageSelect" id="languageSelectLabel">Язык / Language</label><label class="hidden" for="languageSearch" id="languageSearchLabel">Поиск языка / Find language</label><input autocomplete="off" class="hidden" id="languageSearch" placeholder="Русский / English" type="search" spellcheck="false" autocorrect="off"><select class="hidden" id="languageSelect"><option value="ru">Русский</option><option value="en">English</option></select><button class="btn primary full" id="languageContinueBtn" type="button">Продолжить / Continue</button></section><section class="gate" id="gate">
+<div aria-hidden="true" class="hero-shield"><img alt="" src="./shield.svg"></div>
 <div class="hidden" id="createView">
-<div class="eyebrow">ПЕРВЫЙ ЗАПУСК</div><h1>Создай свой<br/><em>приватный сейф</em></h1>
-<p class="intro">Пароли шифруются на устройстве. Мастер-пароль никому не отправляется и не сохраняется.</p>
+<div class="eyebrow">EMERALD · 2.0</div><h1>Новый сейф</h1><p class="intro">Данные хранятся на устройстве. После очистки браузера для восстановления понадобится зашифрованная копия.</p>
 <form autocomplete="off" class="stack" id="createForm">
 <label for="newMaster">Мастер-пароль (минимум 16 символов)</label>
-<input autocapitalize="off" autocomplete="off" id="newMaster" minlength="16" placeholder="Длинная уникальная парольная фраза" required="" spellcheck="false" type="password"/>
+<input autocapitalize="off" autocomplete="off" id="newMaster" minlength="16" placeholder="Длинная уникальная парольная фраза" required="" spellcheck="false" type="password" autocorrect="off">
 <label for="confirmMaster">Повтори мастер-пароль</label>
-<input autocapitalize="off" autocomplete="off" id="confirmMaster" minlength="16" placeholder="Повтори без ошибок" required="" spellcheck="false" type="password"/>
-<p class="warning">⚠ Если забудешь мастер-пароль, восстановить сейф невозможно. Не используй здесь пароли от других сервисов.</p>
-<label class="checklabel"><input id="betaConsent" type="checkbox" required=""/> Использую только тестовые данные / I will use test data only.</label>
+<input autocapitalize="off" autocomplete="off" id="confirmMaster" minlength="16" placeholder="Повтори без ошибок" required="" spellcheck="false" type="password" autocorrect="off">
+<p class="warning">Забытый мастер-пароль нельзя восстановить. Используй уникальную длинную фразу.</p>
+<label class="checklabel"><input id="betaConsent" type="checkbox" required="" spellcheck="false" autocorrect="off" autocomplete="off"> Только вымышленные данные до независимой проверки</label>
 <button class="btn primary full" id="createBtn" type="submit">Создать зашифрованный сейф</button>
 </form>
-<label class="file-button gate-restore" for="importFile">↑ Импорт зашифрованной копии</label></div>
+<button id="emptyRestore" class="btn ghost full">Восстановить из копии</button></div>
 <div class="hidden" id="unlockView">
 <div class="eyebrow">СЕЙФ ЗАБЛОКИРОВАН</div><h1>BASTION <em>VAULT</em></h1>
-<p class="intro">Твой личный сейф для паролей и важных данных</p>
+<p class="intro">Тестовая версия Emerald · Только вымышленные данные</p>
 <button class="btn primary full hidden face-button" id="bioUnlockBtn" type="button">Вход по Face ID / ключу доступа</button><button class="btn ghost full hidden" id="cancelAutoBio" type="button">Отменить запрос и ввести мастер-пароль</button><form autocomplete="off" class="stack" id="unlockForm">
 <label for="unlockMaster">Мастер-пароль</label>
-<input autocapitalize="off" autocomplete="off" id="unlockMaster" placeholder="Твой мастер-пароль" required="" spellcheck="false" type="password"/>
+<input autocapitalize="off" autocomplete="off" id="unlockMaster" placeholder="Твой мастер-пароль" required="" spellcheck="false" type="password" autocorrect="off">
 <button class="btn secondary full" id="unlockBtn" type="submit">Разблокировать</button>
 </form>
 <p class="hint">Забыл пароль? Расшифровать данные без него нельзя.</p>
 </div>
-<div class="security-strip"><span>◆ AES-256-GCM</span><span>◆ ЛОКАЛЬНО</span><span>◆ БЕЗ АНАЛИТИКИ</span></div>
+
 </section>
-<section class="hidden" id="app"><section class="tab-page hidden" id="homePage"><div class="home-welcome"><div class="eyebrow">BASTION • FORTRESS GLOBAL</div><h1>С возвращением!</h1><p>Твой личный сейф</p></div><div class="search-wrap"><span aria-hidden="true">⌕</span><input spellcheck="false" autocorrect="off" autocapitalize="off" aria-label="Поиск по записям" autocomplete="off" id="homeSearch" placeholder="Поиск по записям" type="search"/></div><div class="glass-grid" id="homeTiles"><button class="glass-tile" data-tab="vault" id="homeVault" type="button"><span aria-hidden="true" class="tile-icon">⌑</span><strong>Аккаунты</strong><small id="homeVaultCount"></small></button><button class="glass-tile" data-tab="auth" id="homeAuth" type="button"><span aria-hidden="true" class="tile-icon">▦</span><strong>Коды 2FA</strong><small id="homeAuthCount"></small></button><button class="glass-tile" id="homeDNA" type="button"><span aria-hidden="true" class="tile-icon">⌘</span><strong>Связи аккаунтов</strong><small>DNA</small></button><button class="glass-tile" id="homeUniversal" type="button"><span aria-hidden="true" class="tile-icon">▤</span><strong>Хранилище</strong><small>Все типы записей</small></button><button class="glass-tile" id="homeHistory" type="button"><span aria-hidden="true" class="tile-icon">◷</span><strong>Машина времени</strong><small>История и корзина</small></button><button class="glass-tile" id="homeSync" type="button"><span aria-hidden="true" class="tile-icon">⇄</span><strong>Синхронизация</strong><small>Между устройствами</small></button></div><button class="btn primary full one-launch" id="homeOne" type="button">⚡ Быстрый вход (ONE)</button><p class="local-caption">Шифрование на устройстве · Без облака</p></section><section class="tab-page hidden" id="toolsPage"><h1>Инструменты</h1><p>Всё для работы с сейфом</p><div class="glass-list" id="toolsPrimary"><button class="glass-tile" data-tab="generator" id="toolGenerator" type="button"><span aria-hidden="true" class="tile-icon">⚡</span><strong>Генератор паролей</strong><small>Уникальные пароли</small></button></div><h2>Управление данными</h2><div class="glass-list" id="toolsData"><button class="glass-tile" id="migrationBtn" type="button"><span aria-hidden="true" class="tile-icon">↓</span><strong>Migration</strong><small>Импорт из других менеджеров</small></button><button class="glass-tile" id="transferBtn" type="button"><span aria-hidden="true" class="tile-icon">▯</span><strong>Teleport</strong><small>Перенос на другое устройство</small></button><button class="glass-tile" id="mergeBtn" type="button"><span aria-hidden="true" class="tile-icon">▤</span><strong>Merge</strong><small>Объединение дубликатов</small></button><button class="glass-tile" id="dnaBtn" type="button"><span aria-hidden="true" class="tile-icon">⌘</span><strong>DNA</strong><small>Связи аккаунтов</small></button><button class="glass-tile" id="historyBtn" type="button"><span aria-hidden="true" class="tile-icon">◷</span><strong>Time Machine</strong><small>История и корзина</small></button><button class="glass-tile" id="syncBtn" type="button"><span aria-hidden="true" class="tile-icon">⇄</span><strong>Sync</strong><small>Синхронизация файлом</small></button></div><h2>Защита аккаунтов</h2><div class="glass-list" id="toolsSecurity"><button class="glass-tile" data-tab="audit" id="toolAudit" type="button"><span aria-hidden="true" class="tile-icon">◇</span><strong>Проверка безопасности</strong><small>Слабые и повторяющиеся пароли</small></button><button class="glass-tile" data-tab="connect" id="toolConnect" type="button"><span aria-hidden="true" class="tile-icon">⌘</span><strong>Помощник подключения</strong><small>Настройка аккаунтов</small></button><button class="glass-tile" id="verifyBtn" type="button"><span aria-hidden="true" class="tile-icon">◇</span><strong>Immortal</strong><small>Проверка резервной копии</small></button><button class="glass-tile" id="autofillBtn" type="button"><span aria-hidden="true" class="tile-icon">↗</span><strong>Autofill</strong><small>Быстрый вход и ограничения</small></button></div></section><section class="tab-page" id="vaultPage"><div class="welcome"><div><div class="eyebrow">ВСЕ ПАРОЛИ В ОДНОМ МЕСТЕ</div><h1>Мой сейф</h1></div><div class="count-pill"><span id="count">0</span><small>записей</small></div></div><div class="privacy-note">🔐 Ваши записи зашифрованы и хранятся на этом устройстве.</div><div class="search-wrap"><span aria-hidden="true">⌕</span><input spellcheck="false" autocorrect="off" autocapitalize="off" aria-label="Поиск записей" autocomplete="off" id="search" placeholder="Найти сервис или логин..." type="search"/></div><label class="favorites-filter"><input id="favoritesOnly" type="checkbox"/> <span>★ Только избранное</span></label><div class="kind-filter"><label for="vaultKindFilter">Тип записи</label><select id="vaultKindFilter"><option value="all">Все типы записей</option><option value="login">Аккаунт</option><option value="wifi">Wi-Fi</option><option value="card">Банковская карта (без CVV)</option><option value="document">Документ (текстовые данные)</option><option value="api">API-ключ</option><option value="recovery">Коды восстановления</option><option value="note">Секретная заметка</option><option value="pin">PIN-код</option></select></div><div class="toolbar"><button class="btn primary" id="addBtn" type="button">＋ Добавить пароль</button><button class="btn secondary" id="auditBtn" type="button">◇ Проверить пароли</button></div><div aria-live="polite" class="entries" id="entryList"></div></section><section class="tab-page hidden" id="generatorPage"><h2>Генератор паролей</h2><p>Создавайте уникальные пароли. Результат не сохраняется, пока вы не добавите его в сейф.</p><div class="generator-box"><input aria-label="Сгенерированный пароль" autocomplete="off" id="generatedOutput" readonly="" type="text"/><button class="btn secondary" id="copyGenerated" type="button">Копировать</button></div><label for="generatedLength">Длина: <output id="generatedLengthLabel">24</output></label><input id="generatedLength" max="64" min="16" type="range" value="24"/><label class="checklabel"><input checked="" id="generatedSymbols" type="checkbox"/> Специальные символы</label><button class="btn primary full" id="generateStandalone" type="button">⚡ Создать пароль</button></section><section class="tab-page hidden" id="auditPage"><h2>Проверка безопасности</h2><p>Локальная проверка слабых и повторяющихся паролей. Без отправки данных в интернет.</p><div aria-live="polite" class="audit" id="auditPanel"></div></section><section class="settings panel tab-page hidden" id="settingsPage">
-<h2>Настройки</h2>
-<p>Локальные данные можно потерять при удалении веб-приложения или очистке его хранилища. Регулярно сохраняй зашифрованную резервную копию.</p>
-<section class="idle-lock-setting"><h3>Резервная копия / Backup</h3><p id="backupHealth" role="status">Актуальная копия не подтверждена. / Current backup not verified.</p><button class="btn secondary full" id="verifyBackupSettings" type="button">Проверить файл / Verify backup file</button><p>Проверка действует до изменения сейфа или блокировки. / Verification lasts until a vault change or lock.</p></section><section class="idle-lock-setting"><h3>Хранилище / Storage</h3><p id="storageHealth" role="status">Проверка / Checking…</p><button class="btn secondary full" id="persistStorageBtn" type="button">Запросить постоянное хранение / Request persistent storage</button><p>Даже при разрешении нужна резервная копия. / Backups are still necessary.</p></section><div class="pilot-inline hidden" id="settingsHint" role="status"></div><p class="bio-status" id="bioStatus" role="status">Проверяем доступность биометрии…</p><div class="idle-lock-setting"><label for="idleLockSelect">Автоблокировка</label><p>Когда блокировать сейф при бездействии? При сворачивании приложение блокируется всегда.</p><select id="idleLockSelect"><option value="0">Сразу при сворачивании</option><option value="1">Через 1 минуту</option><option selected="" value="5">Через 5 минут</option><option value="15">Через 15 минут</option></select></div><div class="setting-actions"><button class="btn secondary" id="bioTestBtn" type="button">Проверить быстрый вход</button><button class="btn secondary" id="settingsPilot" type="button">Помощник настроек</button><button class="btn secondary" id="exportBtn" type="button">↓ Экспорт зашифрованной копии</button><button class="btn secondary" id="bioSetupBtn" type="button">◈ Настроить Face ID / Touch ID / код устройства</button>
-<button class="btn secondary hidden" id="bioRemoveBtn" type="button">Отключить быстрый вход</button>
-<button class="btn secondary" id="changeMasterBtn" type="button">⇄ Сменить мастер-пароль</button><button class="btn ghost" id="clearClipBtn" type="button">Очистить буфер обмена</button><button class="btn secondary" id="changeLanguageBtn" type="button">🌐 Язык / Language</button></div>
-<p>До независимого аудита используй только вымышленные данные; не переноси реальные пароли, 2FA, банковские данные или ключи. UNIVERSAL и GHOST доступны при добавлении или редактировании записи. Сейф блокируется при уходе в фон; показанный секрет скрывается через 15 секунд.</p><div class="idle-lock-setting"><h3>Быстрый вход</h3><label class="checklabel"><input checked="" id="autoBioPref" type="checkbox"/> Запрашивать Face ID при открытии</label><p>При поддержке браузером. Всегда можно войти мастер-паролем.</p></div><section class="footer-tools"><label class="file-button" for="importFile">↑ Импорт зашифрованной копии</label><input accept=".json,.bastion,application/json" class="visually-hidden" id="importFile" type="file"/><div class="footer-caption">BASTION VAULT • v1.0.0-rc.1 • LOCAL FIRST</div></section></section>
-<section class="tab-page hidden" id="authPage"><h2>BASTION AUTH</h2><p>Одноразовые коды входа (2FA). Работают без интернета.</p><p class="warning">Для особо важных аккаунтов лучше хранить пароль и второй фактор отдельно. Сохрани резервные коды сервиса.</p><button class="btn primary full" id="addTotp" type="button">＋ Добавить код 2FA</button><button class="btn secondary full" id="authPilot" type="button">Помощник подключения</button><div class="entries" id="totpList"></div></section>
-<section class="tab-page hidden" id="connectPage"><h2>BASTION CONNECT</h2><p>Настройка защиты аккаунтов. BASTION не входит в чужие сервисы и не меняет пароли автоматически.</p><div class="entries" id="connectList"></div><button class="btn secondary full" id="pilotStart" type="button">Запустить помощника</button></section>
-<nav aria-label="Разделы" class="bottom-nav" id="bottomNav"><button class="nav-item" data-tab="home" type="button"><span aria-hidden="true">⌂</span><small>Главная</small></button><button class="nav-item" data-tab="vault" type="button"><span aria-hidden="true">⌑</span><small>Сейф</small></button><button class="nav-item" data-tab="add" type="button"><span aria-hidden="true">＋</span><small>Добавить</small></button><button class="nav-item" data-tab="tools" type="button"><span aria-hidden="true">▦</span><small>Инструменты</small></button><button class="nav-item" data-tab="settings" type="button"><span aria-hidden="true">⚙</span><small>Настройки</small></button></nav></section>
-<div aria-live="polite" class="toast hidden" id="toast" role="status"></div>
+<section id="app" class="hidden">
+<section id="vaultPage" class="tab-page">
+<h1>Хранилище</h1>
+<div class="search-wrap"><i data-icon="search"></i><input id="search" type="search" placeholder="Поиск" aria-label="Поиск записей" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"><button id="filters" aria-label="Фильтры" data-icon="filter"></button></div>
+<button class="subtle hidden" id="clearFilters">Сбросить фильтры</button>
+<div id="entryList" class="group list"></div>
+<button class="btn primary full" id="addBtn"><i data-icon="plus"></i>Добавить запись</button>
+<button id="reminder" class="remind hidden" data-tab="events"></button>
+</section>
+<section class="tab-page hidden" id="generatorPage">
+<h1>Генератор</h1>
+<div class="switcher"><button id="passwordMode" aria-pressed="true">Пароль</button><button id="phraseMode" aria-pressed="false">Фраза</button></div>
+<div class="group output"><textarea readonly id="generatedOutput" spellcheck="false" autocomplete="off" rows="3" aria-label="Результат" autocorrect="off"></textarea><button id="copyGenerated" data-icon="copy" aria-label="Копировать"></button></div>
+<div class="stack" id="passwordOptions"><label for="generatedLength">Длина <output id="generatedLengthLabel">24</output></label>
+<input id="generatedLength" type="range" min="16" max="128" value="24" spellcheck="false" autocorrect="off" autocomplete="off">
+<div class="group">
+<label class="toggle">Строчные буквы<input type="checkbox" id="lower" checked spellcheck="false" autocorrect="off" autocomplete="off"></label>
+<label class="toggle">Прописные буквы<input type="checkbox" id="upper" checked spellcheck="false" autocorrect="off" autocomplete="off"></label>
+<label class="toggle">Цифры<input type="checkbox" id="digits" checked spellcheck="false" autocorrect="off" autocomplete="off"></label>
+<label class="toggle">Специальные символы<input type="checkbox" id="generatedSymbols" checked spellcheck="false" autocorrect="off" autocomplete="off"></label>
+</div></div>
+<div class="stack hidden" id="phraseOptions"><label for="wordCount">Количество слов</label>
+<select id="wordCount"><option>12</option><option>14</option><option>16</option></select>
+<label for="separator">Разделитель</label><select id="separator"><option value="-">–</option><option value=".">.</option><option value=" ">Пробел</option></select></div>
+<button class="btn secondary full" id="generateStandalone" data-icon="refresh">Создать заново</button>
+<button class="btn primary full" id="useGenerated" data-icon="plus">Добавить в запись</button>
+<p>Пароль сохранится только после сохранения записи. На сайте его нужно изменить отдельно.</p>
+</section>
+<section class="tab-page hidden" id="auditPage">
+<h1>Защита</h1>
+<div class="group">
+<button class="line" data-icon="face" data-tab="face">Face ID<span class="tail" id="faceState"></span></button>
+<button class="line" data-icon="clock" data-tab="lock">Автоблокировка<span class="tail" id="idleState"></span></button>
+<button class="line" data-icon="key" id="changeMasterBtn">Мастер-пароль</button>
+</div>
+<h2>Проверка паролей</h2>
+<div class="group" id="auditPanel">
+<button class="line" data-icon="alert" id="weak">Слабые<span class="tail" id="weakCount"></span></button>
+<button class="line" data-icon="layers" id="reuse">Повторяющиеся<span class="tail" id="reuseCount"></span></button>
+<button class="line" data-icon="copy" id="duplicates">Дубликаты записей<span class="tail" id="duplicatesCount"></span></button>
+</div>
+<div class="group"><button class="line" data-icon="eye" data-tab="privacy">Конфиденциальность</button></div>
+<button class="btn outline full" id="lockNow" data-icon="lock">Заблокировать</button>
+</section>
+<section class="tab-page hidden" id="facePage">
+<h1>Face ID</h1><p id="bioStatus"></p><p>Ключ доступа может синхронизироваться между устройствами. Система может предложить Touch ID или код устройства. Для быстрого входа нужен WebAuthn PRF.</p>
+<button class="btn primary full" id="bioSetupBtn">Настроить быстрый вход</button>
+<div id="bioControls"><label class="toggle">Запрашивать при открытии<input type="checkbox" id="autoBioPref" spellcheck="false" autocorrect="off" autocomplete="off"></label>
+<button class="btn secondary full" id="bioTestBtn">Проверить быстрый вход</button>
+<button class="btn danger full" id="bioRemoveBtn">Отключить быстрый вход</button></div>
+</section>
+<section class="tab-page hidden" id="lockPage"><h1>Автоблокировка</h1><p>При сворачивании приложение блокируется всегда. Задай время ожидания без действий.</p>
+<select id="idleLockSelect" aria-label="Автоблокировка"><option value="1">Через 1 минуту</option><option value="5">Через 5 минут</option><option value="15">Через 15 минут</option><option value="0">Только при сворачивании</option></select></section>
+<section class="tab-page hidden" id="privacyPage"><h1>Конфиденциальность</h1>
+<div class="group">
+<label class="toggle">Скрывать логины в списке<input id="hideLogins" type="checkbox" spellcheck="false" autocorrect="off" autocomplete="off"></label>
+<label class="toggle">Повышенная защита<input id="strictMode" type="checkbox" spellcheck="false" autocorrect="off" autocomplete="off"></label>
+</div>
+<p>В строгом режиме логины скрыты. Открытие каждой записи требует подтверждения. Сейф блокируется через минуту бездействия.</p>
+<label for="revealTime">Скрывать пароль через</label><select id="revealTime"><option value="5">5 секунд</option><option value="10">10 секунд</option><option value="15">15 секунд</option></select>
+<p>Скопированное может быть доступно другим приложениям и устройствам. Автоочистка буфера не гарантируется.</p>
+<button id="clearClipBtn" class="btn secondary full">Очистить буфер обмена</button>
+</section>
+<section class="tab-page hidden" id="settingsPage">
+<h1>Ещё</h1>
+<div class="group">
+<button class="line" data-icon="note" id="openNotes">Защищённые заметки</button>
+<button class="line" data-icon="grid" data-tab="auth">Коды 2FA</button>
+<button class="line" data-icon="calendar" data-tab="events">Напоминания<span class="tail" id="eventsCount"></span></button>
+<button class="line" data-icon="clock" id="historyBtn">История изменений</button>
+<button class="line" data-icon="trash" data-tab="trash">Корзина</button>
+</div>
+<div class="group">
+<button class="line" data-icon="save" data-tab="backup">Резервная копия</button>
+<button class="line" data-icon="restore" data-tab="restore">Восстановление</button>
+<button class="line" data-icon="layers" data-tab="tools">Инструменты</button>
+</div>
+<div class="group">
+<button class="line" data-icon="sun" data-tab="theme">Внешний вид</button>
+<button class="line" data-icon="globe" id="changeLanguageBtn">Язык</button>
+<button class="line" data-icon="info" data-tab="about">О приложении</button>
+</div>
+</section>
+<section class="tab-page hidden" id="eventsPage"><h1>Напоминания</h1><p>Укажи дату в редакторе записи. Напоминания видны только в открытом сейфе.</p><div id="eventsList" class="group"></div></section>
+<section class="tab-page hidden" id="toolsPage">
+<h1>Инструменты</h1>
+<div class="group">
+<button class="line" data-icon="bolt" id="homeOne">Быстрый вход</button>
+<button class="line" data-icon="link" id="dnaBtn">Связи аккаунтов</button>
+<button class="line" data-icon="key" data-tab="connect">Помощник подключения</button>
+<button class="line" data-icon="layers" id="mergeBtn">Объединение записей</button>
+</div><div class="group">
+<button class="line" data-icon="restore" id="migrationBtn">Импорт CSV</button>
+<button class="line" data-icon="phone" id="transferBtn">Перенос на устройство</button>
+<button class="line" data-icon="refresh" id="syncBtn">Синхронизация файлом</button>
+</div>
+</section>
+<section class="tab-page hidden" id="backupPage">
+<h1>Резервная копия</h1>
+<p>Сохрани зашифрованный файл отдельно. При очистке браузера или потере телефона можно потерять сейф. Без мастер-пароля копию не открыть.</p>
+<div class="group pad"><strong id="lastBackup"></strong><p id="backupHealth" role="status"></p></div>
+<button id="exportBtn" class="btn primary full" data-icon="save">Создать копию</button>
+<button id="verifyBackupSettings" class="btn secondary full">Проверить файл</button>
+<p>Выбери сохранённую копию для сравнения с текущим сейфом. Проверка не заменяет записи.</p>
+<label for="backupDays">Напоминать о копии</label>
+<select id="backupDays"><option value="7">Раз в неделю</option><option value="30">Раз в месяц</option><option value="0">Не напоминать</option></select>
+</section>
+<section class="tab-page hidden" id="restorePage"><h1>Восстановление</h1>
+<p>Замена сейфа возможна только после проверки актуальной копии в этом сеансе. Выбирай полный файл, а не файл переноса или изменений.</p>
+<button class="btn secondary full" data-tab="backup">Резервная копия</button>
+<button class="btn primary full" id="restoreFile">Выбрать файл для восстановления</button></section>
+<section class="tab-page hidden" id="trashPage"><h1>Корзина</h1>
+<label for="trashDays">Срок хранения</label><select id="trashDays"><option value="7">7 дней</option><option value="30">30 дней</option><option value="90">90 дней</option></select>
+<p>Записи с истёкшим сроком скрыты и удаляются при следующем сохранении. История и внешние копии хранятся отдельно.</p>
+<div id="trashList" class="stack"></div></section>
+<section class="tab-page hidden" id="themePage"><h1>Внешний вид</h1>
+<div class="group"><label class="line">Emerald<input type="radio" name="theme" value="dark" spellcheck="false" autocorrect="off" autocomplete="off"></label><label class="line">Crystal<input type="radio" name="theme" value="light" spellcheck="false" autocorrect="off" autocomplete="off"></label><label class="line">Как в системе<input type="radio" name="theme" value="system" spellcheck="false" autocorrect="off" autocomplete="off"></label></div></section>
+<section class="tab-page hidden" id="aboutPage">
+<h1>BASTION</h1><strong class="accent">2.0 Emerald · Test 1</strong>
+<p>Только вымышленные данные до независимой проверки. Записи шифруются на устройстве. Сервер загрузки может видеть IP-адрес. Восстановления мастер-пароля нет.</p>
+<p id="offlineStatus"></p>
+<div class="group"><button class="line" data-icon="info" id="settingsPilot">Помощник настроек</button><button class="line" data-icon="key" id="autofillBtn">Автозаполнение</button></div>
+<p id="storageHealth"></p>
+<button class="btn secondary full" id="persistStorageBtn">Запросить постоянное хранение</button>
+</section>
+<section class="tab-page hidden" id="authPage"><h2>Коды 2FA</h2><p>Одноразовые коды входа (2FA). Работают без интернета.</p><p class="warning">Для особо важных аккаунтов лучше хранить пароль и второй фактор отдельно. Сохрани резервные коды сервиса.</p><button class="btn primary full" id="addTotp" type="button">＋ Добавить код 2FA</button><button class="btn secondary full" id="authPilot" type="button">Помощник подключения</button><div class="entries" id="totpList"></div></section>
+<section class="tab-page hidden" id="connectPage"><h2>Подключение</h2><p>Настройка защиты аккаунтов. BASTION не входит в чужие сервисы и не меняет пароли автоматически.</p><div class="entries" id="connectList"></div><button class="btn secondary full" id="pilotStart" type="button">Запустить помощника</button></section>
+
+<nav id="bottomNav" aria-label="Разделы">
+<button data-tab="vault" data-icon="key">Пароли</button>
+<button data-tab="generator" data-icon="bolt">Генератор</button>
+<button data-tab="audit" data-icon="shield">Защита</button>
+<button data-tab="settings" data-icon="more">Ещё</button>
+</nav>
+</section>
+<input id="importFile" type="file" accept=".json,.bastion,application/json" hidden spellcheck="false" autocorrect="off" autocomplete="off">
+<dialog id="filterDialog"><div class="modal-inner">
+<div class="modal-header"><h2>Фильтры</h2><button class="icon-button" aria-label="Закрыть" data-close data-icon="x"></button></div>
+<label class="toggle">Избранное<input type="checkbox" id="favoritesOnly" spellcheck="false" autocorrect="off" autocomplete="off"></label>
+<label for="vaultKindFilter">Тип записи</label><select id="vaultKindFilter"><option value="all">Все типы записей</option><option value="login">Аккаунт</option><option value="wifi">Wi-Fi</option><option value="card">Банковская карта (без CVV)</option><option value="document">Документ (текстовые данные)</option><option value="api">API-ключ</option><option value="recovery">Коды восстановления</option><option value="note">Секретная заметка</option><option value="pin">PIN-код</option></select>
+<label for="folder">Категория</label><select id="folder"></select>
+<label for="smart">Умная папка</label>
+<select id="smart"><option value="all">Все записи</option><option value="recent">Изменены за неделю</option><option value="due">Срок наступил</option><option value="weak">Слабые</option><option value="reuse">Повторяющиеся</option><option value="duplicates">Дубликаты записей</option></select>
+<button class="btn primary" data-close>Готово</button>
+</div></dialog>
+
+<dialog id="detail"><div class="modal-inner">
+<div class="detail-heading"><button data-close data-icon="back" aria-label="Назад"></button><b id="detailTitle">Запись</b><button class="subtle" id="editItem">Изменить</button></div>
+<div class="identity" id="identity"></div>
+<div class="group" id="fields"></div>
+<button class="btn primary" id="detailCopy" data-icon="copy">Скопировать пароль</button>
+<div class="group"><button class="line" data-icon="clock" id="detailHistory">История изменений</button><button class="line" id="detailOne" data-icon="bolt">Быстрый вход</button></div>
+</div></dialog>
+
+<dialog id="version"><div class="modal-inner"><div class="modal-header"><h2>Предыдущая версия</h2><button data-close data-icon="x" aria-label="Закрыть"></button></div><div id="past"></div></div></dialog>
+
+
+<div class="hidden pilot-inline" id="settingsHint"></div><div aria-live="polite" class="toast hidden" id="toast" role="status"></div>
 </main>
 <dialog class="modal" id="bioDialog">
 <div class="modal-inner">
-<div class="modal-header"><h2>Настройка биометрии</h2><button aria-label="Закрыть" class="icon-button" id="bioCancelBtn" type="button">✕</button></div>
+<div class="modal-header"><h2>Настройка биометрии</h2><button aria-label="Закрыть" class="icon-button" id="bioCancelBtn" type="button" data-icon="x"></button></div>
 <p>Сначала подтверди текущий мастер-пароль. Затем отдельной кнопкой запусти создание ключа доступа. Поддержка PRF в Safari не гарантирована.</p>
 <form autocomplete="off" class="stack" id="bioVerifyForm">
 <label for="bioMaster">Текущий мастер-пароль</label>
-<input autocomplete="off" id="bioMaster" required="" type="password"/>
+<input autocomplete="off" id="bioMaster" required="" type="password" spellcheck="false" autocorrect="off">
 <button class="btn secondary" id="bioVerifyBtn" type="submit">Проверить мастер-пароль</button>
 </form>
 <button class="btn primary full hidden" id="bioActionBtn" type="button">Создать ключ доступа</button>
 </div>
 </dialog>
+
 <dialog class="modal" id="editor"><form autocomplete="off" class="modal-inner" id="editorForm" method="dialog" novalidate="">
-<div class="modal-header"><div><div class="eyebrow">ЗАЩИФРОВАННАЯ ЗАПИСЬ</div><h2 id="editorTitle">Новая запись</h2></div><button aria-label="Закрыть" class="icon-button" id="closeEditor" type="button">✕</button></div>
-<button class="btn secondary" id="editorPilot" type="button">Помоги заполнить запись</button><div class="pilot-inline hidden" id="editorHint" role="status"></div><label for="entryKind">Тип записи</label><select id="entryKind"><option value="login">Аккаунт</option><option value="wifi">Wi-Fi</option><option value="card">Банковская карта (без CVV)</option><option value="document">Документ (текстовые данные)</option><option value="api">API-ключ</option><option value="recovery">Коды восстановления</option><option value="note">Секретная заметка</option><option value="pin">PIN-код</option></select><label class="checklabel"><input id="entryGhost" type="checkbox"/> GHOST · повторная проверка для доступа</label><label for="service">Сервис / приложение</label><input spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" id="service" maxlength="100" placeholder="Например, Telegram" required=""/>
-<label for="login">Логин / e-mail</label><input autocorrect="off" autocapitalize="off" autocomplete="off" id="login" maxlength="200" placeholder="Имя пользователя или почта" spellcheck="false"/>
-<label for="secret">Пароль</label><div class="password-row"><input autocapitalize="off" autocomplete="off" id="secret" maxlength="1024" placeholder="Введи или сгенерируй" spellcheck="false" type="password"/><button class="btn secondary small" id="showSecret" type="button">Показать</button></div>
-<div class="genrow"><label class="small-label" for="length">Длина</label><select id="length"><option value="16">16</option><option value="20">20</option><option selected="" value="24">24</option><option value="32">32</option><option value="48">48</option><option value="64">64</option></select><label class="small-label checklabel"><input checked="" id="symbols" type="checkbox"/> Символы</label><button class="btn secondary small" id="generateBtn" type="button">✦ Генерировать</button></div>
-<label for="siteUrl">Адрес сайта (HTTPS)</label><input autocorrect="off" autocapitalize="off" autocomplete="off" id="siteUrl" inputmode="url" maxlength="1000" placeholder="https://example.com" spellcheck="false" type="url"/>
+<div class="modal-header"><div><h2 id="editorTitle">Новая запись</h2></div><button aria-label="Закрыть" class="icon-button" id="closeEditor" type="button" data-icon="x"></button></div>
+<button class="subtle" id="editorPilot" type="button">Помоги заполнить запись</button><div class="pilot-inline hidden" id="editorHint" role="status"></div><label for="entryKind">Тип записи</label><select id="entryKind"><option value="login">Аккаунт</option><option value="wifi">Wi-Fi</option><option value="card">Банковская карта (без CVV)</option><option value="document">Документ (текстовые данные)</option><option value="api">API-ключ</option><option value="recovery">Коды восстановления</option><option value="note">Секретная заметка</option><option value="pin">PIN-код</option></select><label class="checklabel"><input id="entryGhost" type="checkbox" spellcheck="false" autocorrect="off" autocomplete="off"> Повторный вход для просмотра</label><label for="service">Сервис / приложение</label><input spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" id="service" maxlength="100" placeholder="Например, Telegram" required="">
+<label for="login">Логин / e-mail</label><input autocorrect="off" autocapitalize="off" autocomplete="off" id="login" maxlength="200" placeholder="Имя пользователя или почта" spellcheck="false">
+<label for="secret">Пароль</label><div class="password-row"><input autocapitalize="off" autocomplete="off" id="secret" maxlength="1024" placeholder="Введи или сгенерируй" spellcheck="false" type="password" autocorrect="off"><button class="btn secondary small" id="showSecret" type="button">Показать</button></div>
+<div class="genrow"><label class="small-label" for="length">Длина</label><select id="length"><option value="16">16</option><option value="20">20</option><option selected value="24">24</option><option value="32">32</option><option value="48">48</option><option value="64">64</option></select><label class="small-label checklabel"><input checked id="symbols" type="checkbox" spellcheck="false" autocorrect="off" autocomplete="off"> Символы</label><button class="btn secondary small" id="generateBtn" type="button">Создать</button></div>
+<label for="siteUrl">Адрес сайта (HTTPS)</label><input autocorrect="off" autocapitalize="off" autocomplete="off" id="siteUrl" inputmode="url" maxlength="1000" placeholder="https://example.com" spellcheck="false" type="url">
 <label for="notes">Заметки (тоже шифруются)</label><textarea spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" id="notes" maxlength="3000" placeholder="Дополнительная информация..." rows="3"></textarea>
-<p aria-live="polite" class="entry-history hidden" id="entryHistory"></p><div class="quick-actions"><button class="btn secondary small" id="copyLogin" type="button">Копировать логин</button><button class="btn secondary small" id="copyPassword" type="button">Копировать пароль</button><button class="btn secondary small" id="openWebsite" type="button">Открыть сайт</button><button class="btn danger small hidden" id="deleteEntry" type="button">Удалить запись</button></div>
+<details id="extras"><summary>Категория и оформление</summary>
+<label for="category">Категория</label><input id="category" maxlength="60" list="folders" autocomplete="off" placeholder="Например, Работа" spellcheck="false" autocorrect="off"><datalist id="folders"></datalist>
+<label for="tint">Цвет значка</label><select id="tint"><option value="">Автоматически</option><option value="0">Изумрудный</option><option value="1">Синий</option><option value="2">Янтарный</option><option value="3">Фиолетовый</option><option value="4">Розовый</option></select>
+<label for="due">Напомнить в приложении</label><input id="due" type="date" spellcheck="false" autocorrect="off" autocomplete="off">
+<label class="toggle">Закрепить вверху<input id="pin" type="checkbox" spellcheck="false" autocorrect="off" autocomplete="off"></label></details><p aria-live="polite" class="entry-history hidden" id="entryHistory"></p><div class="quick-actions"><button class="btn danger small hidden" id="deleteEntry" type="button">В корзину</button></div>
 <p class="warning tiny">Замена пароля здесь не меняет пароль на самом сайте. Сначала измени его в настройках аккаунта, затем сохрани новый здесь.</p>
 <div class="form-buttons"><button class="btn primary" id="saveEntry" type="submit">Сохранить</button><button class="btn ghost" id="cancelEditor" type="button">Отмена</button></div>
 </form></dialog>
+
 <dialog class="modal" id="importDialog"><form autocomplete="off" class="modal-inner" id="importForm" method="dialog">
-<div class="modal-header"><h2>Проверка резервной копии</h2><button aria-label="Закрыть" class="icon-button" id="cancelImport" type="button">✕</button></div>
+<div class="modal-header"><h2>Проверка резервной копии</h2><button aria-label="Закрыть" class="icon-button" id="cancelImport" type="button" data-icon="x"></button></div>
 <p>Введи мастер-пароль <strong>импортируемой</strong> копии. Нынешний сейф будет заменён только после успешной проверки и твоего подтверждения.</p>
-<label for="importMaster">Мастер-пароль копии</label><input autocomplete="off" id="importMaster" required="" type="password"/>
+<label for="importMaster">Мастер-пароль копии</label><input autocomplete="off" id="importMaster" required="" type="password" spellcheck="false" autocorrect="off">
 <div class="form-buttons"><button class="btn primary" id="confirmImport" type="submit">Проверить копию</button><button class="btn ghost" id="dismissImport" type="button">Отмена</button></div>
 </form></dialog>
+
 <dialog class="modal" id="masterDialog"><form autocomplete="off" class="modal-inner" id="masterForm" method="dialog">
-<div class="modal-header"><h2>Сменить мастер-пароль</h2><button aria-label="Закрыть" class="icon-button" id="cancelMaster" type="button">✕</button></div>
-<p>Все записи будут заново зашифрованы с новой случайной солью. Старые резервные копии по-прежнему открываются старым паролем.</p>
-<label for="masterNew">Новый мастер-пароль (от 16 символов)</label><input autocomplete="off" id="masterNew" minlength="16" required="" type="password"/>
-<label for="masterConfirm">Повтори новый пароль</label><input autocomplete="off" id="masterConfirm" minlength="16" required="" type="password"/>
+<div class="modal-header"><h2>Сменить мастер-пароль</h2><button aria-label="Закрыть" class="icon-button" id="cancelMaster" type="button" data-icon="x"></button></div>
+<p>Изменится ключ шифрования. Заново настрой быстрый вход и создай свежую копию. Старые копии и исходный сейф 1.0 останутся под старым паролем.</p>
+<label for="masterNew">Новый мастер-пароль (от 16 символов)</label><input autocomplete="off" id="masterNew" minlength="16" required="" type="password" spellcheck="false" autocorrect="off">
+<label for="masterConfirm">Повтори новый пароль</label><input autocomplete="off" id="masterConfirm" minlength="16" required="" type="password" spellcheck="false" autocorrect="off">
 <div class="form-buttons"><button class="btn primary" id="confirmMasterChange" type="submit">Зашифровать заново</button><button class="btn ghost" id="dismissMaster" type="button">Отмена</button></div>
 </form></dialog>
-<dialog class="modal" id="totpDialog"><form autocomplete="off" class="modal-inner" id="totpForm"><div class="modal-header"><h2>Добавить 2FA</h2><button class="icon-button" id="totpClose" type="button">✕</button></div><label for="totpName">Название аккаунта</label><input spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" id="totpName" maxlength="100" placeholder="Google — личный" required=""/><label for="totpSecret">Ключ настройки или ссылка otpauth://</label><input autocapitalize="off" autocomplete="off" id="totpSecret" maxlength="4096" placeholder="Вставь ключ из сервиса" required="" spellcheck="false" type="password"/><button class="btn secondary" id="qrPhoto" type="button">Прочитать QR с фото</button><input accept="image/*" class="visually-hidden" id="qrFile" type="file"/><button class="btn secondary" id="qrCamera" type="button">Сканировать камерой</button><video class="hidden" id="qrVideo" muted="" playsinline=""></video><p id="qrStatus" role="status">Если сканирование недоступно, в сервисе выбери ручную настройку и скопируй ключ. На iPhone также можно попробовать распознать QR в Фото.</p><label for="totpEntry">Связать с записью сейфа (необязательно)</label><select id="totpEntry"></select><button class="btn primary" id="totpSave" type="submit">Сохранить 2FA</button><p>После сохранения введи код в исходном сервисе, чтобы закончить подключение. Не удаляй старый способ входа до проверки.</p><div class="pilot-inline hidden" id="pilotInline" role="status"></div></form></dialog>
-<dialog class="modal" id="pilotDialog"><div class="modal-inner"><div class="modal-header"><h2>BASTION PILOT</h2><button class="icon-button" id="pilotClose" type="button">✕</button></div><label for="pilotService">Сервис</label><select id="pilotService"></select><p id="pilotProgress"></p><h3 id="pilotTitle"></h3><p id="pilotText"></p><a class="btn secondary hidden" id="pilotLink" rel="noopener noreferrer" target="_blank">Открыть официальный сайт</a><button class="btn primary" id="pilotAction" type="button">Продолжить</button><button class="btn ghost" id="pilotBack" type="button">Назад</button></div></dialog>
-<dialog class="modal" id="reauthDialog"><div class="modal-inner"><div class="modal-header"><h2>Подтверди личность</h2><button class="icon-button" id="reauthClose" type="button">✕</button></div><p id="reauthMessage">Для этой операции требуется повторная проверка.</p><button class="btn secondary" id="reauthBio" type="button">Face ID / Touch ID / код устройства</button><form autocomplete="off" class="stack" id="reauthForm"><label for="reauthMaster">Или мастер-пароль</label><input autocomplete="off" id="reauthMaster" required="" type="password"/><button class="btn secondary" id="reauthVerify" type="submit">Подтвердить пароль</button></form><button class="btn primary hidden" id="reauthContinue" type="button">Продолжить</button></div></dialog>
-<dialog class="modal" id="oneDialog"><div class="modal-inner"><div class="modal-header"><h2>BASTION ONE</h2><button aria-label="Закрыть" class="icon-button inf-close" type="button">✕</button></div><div class="stack" id="oneContent"></div></div></dialog>
-<dialog class="modal" id="dnaDialog"><div class="modal-inner"><div class="modal-header"><h2>BASTION DNA</h2><button aria-label="Закрыть" class="icon-button inf-close" type="button">✕</button></div><p>1. Выбери запись. 2. Впиши почту или телефон восстановления из настроек сервиса. 3. Сохрани. Ниже появятся связанные аккаунты.</p><label for="dnaEntry">Аккаунт</label><select id="dnaEntry"></select><p class="pilot-inline" id="dnaHint"></p><label for="dnaEmail">Почта восстановления</label><input spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" id="dnaEmail" maxlength="254" type="email"/><label for="dnaPhone">Телефон восстановления</label><input spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" id="dnaPhone" maxlength="40" type="tel"/><label for="dnaProvider">Вход через другой сервис</label><select id="dnaProvider"><option value="">Не указан</option><option>Google</option><option>Apple</option><option>VK</option><option>Microsoft</option><option value="Другое">Другое</option></select><button class="btn primary" id="dnaSave" type="button">Сохранить связи</button><div class="entries" id="dnaList"></div></div></dialog>
-<dialog class="modal" id="migrationDialog"><div class="modal-inner"><div class="modal-header"><h2>BASTION MIGRATION</h2><button aria-label="Закрыть" class="icon-button inf-close" type="button">✕</button></div><p>1. В прежнем менеджере выбери экспорт паролей в CSV. 2. Выбери файл ниже. 3. Проверь количество и нажми «Добавить». Старые записи не заменяются.</p><p class="warning">CSV не зашифрован. Не отправляй его в чат, облако или GitHub. После переноса удали файл и очисти «Недавно удалённые».</p><p>Поддерживаются распространённые CSV-столбцы Apple Пароли, Google, Bitwarden, 1Password, KeePass. Неподдерживаемые типы, URL и конфликтующие записи пропускаются.</p><label class="file-button" for="migrationFile">Выбрать CSV</label><input accept=".csv,text/csv" class="visually-hidden" id="migrationFile" type="file"/><p class="pilot-inline" id="migrationPreview" role="status"></p><button class="btn primary" disabled="" id="migrationCommit" type="button">Добавить новые записи</button></div></dialog>
-<dialog class="modal" id="transferDialog"><div class="modal-inner"><div class="modal-header"><h2>BASTION TELEPORT</h2><button aria-label="Закрыть" class="icon-button inf-close" type="button">✕</button></div><h3>На старом телефоне</h3><p>1. Создай файл переноса и подтверди личность. 2. Сохрани зашифрованный файл. 3. Передай его на другой телефон, например через AirDrop. 4. Покажи QR или введи код отдельно на новом устройстве.</p><button class="btn primary" id="transferCreate" type="button">Создать файл переноса</button><canvas aria-label="Секретный QR-код переноса" height="1" id="transferCanvas" width="1"></canvas><code class="transfer-code" id="transferCode"></code><button class="btn secondary" disabled="" id="transferSave" type="button">Сохранить зашифрованный файл</button><p class="warning">Код открывает файл. Не отправляй их вместе. У файла нет автоматического срока действия. Удали его после переноса.</p><h3>На новом телефоне</h3><p>Создай свой сейф, открой этот раздел, выбери файл и введи код со старого телефона. В пустом сейфе будут восстановлены все записи, в заполненном — только новые без перезаписи.</p><label class="file-button" for="transferFile">Выбрать файл переноса</label><input accept=".bastion,.json,application/json" class="visually-hidden" id="transferFile" type="file"/><form autocomplete="off" class="stack" id="transferForm"><label for="transferPass">Код переноса (48 символов)</label><input autocapitalize="off" autocomplete="off" id="transferPass" maxlength="48" required="" spellcheck="false" type="password"/><label class="file-button" for="transferQRFile">Прочитать QR с фотографии</label><input accept="image/*" class="visually-hidden" id="transferQRFile" type="file"/><button class="btn primary" disabled="" id="transferReceive" type="submit">Расшифровать и перенести</button></form><p class="pilot-inline" id="transferStatus" role="status"></p></div></dialog>
-<dialog class="modal" id="verifyDialog"><div class="modal-inner"><div class="modal-header"><h2>BASTION IMMORTAL</h2><button aria-label="Закрыть" class="icon-button inf-close" type="button">✕</button></div><p>1. Выбери ранее сохранённую зашифрованную копию. 2. Введи её мастер-пароль. 3. Нажми «Проверить». BASTION расшифрует копию только в памяти и сравнит её с текущими записями. Ничего не заменяется.</p><label class="file-button" for="verifyFile">Выбрать копию</label><input accept=".json,.bastion,application/json" class="visually-hidden" id="verifyFile" type="file"/><form autocomplete="off" class="stack" id="verifyForm"><label for="verifyPass">Мастер-пароль копии</label><input autocomplete="off" id="verifyPass" required="" type="password"/><button class="btn primary" type="submit">Проверить копию</button></form><p class="pilot-inline" id="verifyStatus" role="status"></p></div></dialog>
-<dialog class="modal" id="autofillDialog"><div class="modal-inner"><div class="modal-header"><h2>BASTION AUTOFILL</h2><button aria-label="Закрыть" class="icon-button inf-close" type="button">✕</button></div><p>Системное автозаполнение BASTION пока недоступно: Apple требует отдельное приложение iOS с расширением Credential Provider.</p><p>Сейчас открой «Сейф» и нажми «Войти» возле записи. Помощник ONE откроет сохранённый сайт и предложит по очереди скопировать логин, пароль и 2FA.</p><p>Если используешь приложение Apple «Пароли», его системное автозаполнение работает независимо от BASTION. Можно вручную добавить выбранный аккаунт туда, но это создаст вторую копию пароля. Автоматической синхронизации нет.</p><button class="btn primary inf-close" id="autofillOne" type="button">Понятно</button></div></dialog><dialog class="modal" id="historyDialog"><div class="modal-inner"><div class="modal-header"><h2>Машина времени</h2><button class="icon-button evo-close" type="button">✕</button></div><p>Старые версии и удалённые записи остаются зашифрованными в сейфе. По умолчанию история выключена. Истёкшие версии скрываются и удаляются при следующем сохранении. Не более 5 версий на запись и 1000 всего; старые копии вне приложения не очищаются.</p><label for="historyRetention">Срок хранения</label><select id="historyRetention"><option value="0">Не хранить</option><option value="7">7 дней</option><option value="30">30 дней</option><option value="90">90 дней</option></select><button class="btn secondary" id="historyPolicy" type="button">Сохранить настройку</button><button class="btn danger" id="historyPurge" type="button">Очистить всю историю</button><div class="entries" id="historyList"></div></div></dialog>
-<dialog class="modal" id="syncDialog"><div class="modal-inner"><div class="modal-header"><h2>Синхронизация</h2><button class="icon-button evo-close" type="button">✕</button></div><p>Без сервера: выбери записи, создай зашифрованный файл, передай на другое устройство. Для расшифровки нужен мастер-пароль исходного сейфа. Удаления и история не переносятся. Существующие записи не заменяются автоматически.</p><label for="syncSince">Показать записи, изменённые после (необязательно)</label><input id="syncSince" type="date"/><button class="btn secondary" id="syncAll" type="button">Выбрать все показанные</button><div class="entries evo-scroll" id="syncEntries"></div><button class="btn primary" id="syncExport" type="button">Создать файл изменений</button><h3>Получить изменения</h3><label class="file-button" for="syncFile">Выбрать файл BASTION</label><input accept=".bastion,.json,application/json" class="visually-hidden" id="syncFile" type="file"/><form autocomplete="off" class="stack" id="syncForm"><label for="syncPass">Мастер-пароль исходного сейфа</label><input autocomplete="off" id="syncPass" required="" type="password"/><button class="btn secondary" type="submit">Проверить изменения</button></form><p id="syncStatus" role="status"></p><div class="entries" id="syncReview"></div><button class="btn primary" disabled="" id="syncApply" type="button">Применить выбранные изменения</button></div></dialog>
-<dialog class="modal" id="mergeDialog"><div class="modal-inner"><div class="modal-header"><h2>Объединение записей</h2><button class="icon-button evo-close" type="button">✕</button></div><p>Выбери пару совпадающих аккаунтов и запись, которую хочешь оставить. При различии полей сохраняется выбранная запись; пустые поля заполняются из второй. Связанные 2FA остаются. Перед объединением сохрани резервную копию.</p><div class="entries" id="mergeList"></div></div></dialog>
-<dialog class="modal" id="onePicker"><div class="modal-inner"><div class="modal-header"><h2>Быстрый вход</h2><button aria-label="Закрыть" class="icon-button" id="onePickerClose" type="button">✕</button></div><div class="entries" id="onePickerList"></div></div></dialog></body>
+
+<dialog class="modal" id="totpDialog"><form autocomplete="off" class="modal-inner" id="totpForm"><div class="modal-header"><h2>Новый код 2FA</h2><button class="icon-button" id="totpClose" type="button" data-icon="x" aria-label="Закрыть"></button></div><label for="totpName">Название аккаунта</label><input spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" id="totpName" maxlength="100" placeholder="Google — личный" required=""><label for="totpSecret">Ключ настройки или ссылка otpauth://</label><input autocapitalize="off" autocomplete="off" id="totpSecret" maxlength="4096" placeholder="Вставь ключ из сервиса" required="" spellcheck="false" type="password" autocorrect="off"><button class="btn secondary" id="qrPhoto" type="button">Прочитать QR с фото</button><input accept="image/*" class="visually-hidden" id="qrFile" type="file" spellcheck="false" autocorrect="off" autocomplete="off"><button class="btn secondary" id="qrCamera" type="button">Сканировать камерой</button><video class="hidden" id="qrVideo" muted="" playsinline=""></video><p id="qrStatus" role="status">Если сканирование недоступно, в сервисе выбери ручную настройку и скопируй ключ. На iPhone также можно попробовать распознать QR в Фото.</p><label for="totpEntry">Связать с записью сейфа (необязательно)</label><select id="totpEntry"></select><button class="btn primary" id="totpSave" type="submit">Сохранить 2FA</button><p>После сохранения введи код в исходном сервисе, чтобы закончить подключение. Не удаляй старый способ входа до проверки.</p><div class="pilot-inline hidden" id="pilotInline" role="status"></div></form></dialog>
+
+<dialog class="modal" id="pilotDialog"><div class="modal-inner"><div class="modal-header"><h2>BASTION PILOT</h2><button class="icon-button" id="pilotClose" type="button" data-icon="x" aria-label="Закрыть"></button></div><label for="pilotService">Сервис</label><select id="pilotService"></select><p id="pilotProgress"></p><h3 id="pilotTitle"></h3><p id="pilotText"></p><a class="btn secondary hidden" id="pilotLink" rel="noopener noreferrer" target="_blank">Открыть официальный сайт</a><button class="btn primary" id="pilotAction" type="button">Продолжить</button><button class="btn ghost" id="pilotBack" type="button">Назад</button></div></dialog>
+
+<dialog class="modal" id="reauthDialog"><div class="modal-inner"><div class="modal-header"><h2>Подтверди личность</h2><button class="icon-button" id="reauthClose" type="button" data-icon="x" aria-label="Закрыть"></button></div><p id="reauthMessage">Для этой операции требуется повторная проверка.</p><button class="btn secondary" id="reauthBio" type="button">Face ID / Touch ID / код устройства</button><form autocomplete="off" class="stack" id="reauthForm"><label for="reauthMaster">Или мастер-пароль</label><input autocomplete="off" id="reauthMaster" required="" type="password" spellcheck="false" autocorrect="off"><button class="btn secondary" id="reauthVerify" type="submit">Подтвердить пароль</button></form><button class="btn primary hidden" id="reauthContinue" type="button">Продолжить</button></div></dialog>
+
+<dialog class="modal" id="oneDialog"><div class="modal-inner"><div class="modal-header"><h2>Быстрый вход</h2><button aria-label="Закрыть" class="icon-button inf-close" type="button" data-icon="x"></button></div><div class="stack" id="oneContent"></div></div></dialog>
+
+<dialog class="modal" id="dnaDialog"><div class="modal-inner"><div class="modal-header"><h2>Связи аккаунтов</h2><button aria-label="Закрыть" class="icon-button inf-close" type="button" data-icon="x"></button></div><p>1. Выбери запись. 2. Впиши почту или телефон восстановления из настроек сервиса. 3. Сохрани. Ниже появятся связанные аккаунты.</p><label for="dnaEntry">Аккаунт</label><select id="dnaEntry"></select><p class="pilot-inline" id="dnaHint"></p><label for="dnaEmail">Почта восстановления</label><input spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" id="dnaEmail" maxlength="254" type="email"><label for="dnaPhone">Телефон восстановления</label><input spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" id="dnaPhone" maxlength="40" type="tel"><label for="dnaProvider">Вход через другой сервис</label><select id="dnaProvider"><option value="">Не указан</option><option>Google</option><option>Apple</option><option>VK</option><option>Microsoft</option><option value="Другое">Другое</option></select><button class="btn primary" id="dnaSave" type="button">Сохранить связи</button><div class="entries" id="dnaList"></div></div></dialog>
+
+<dialog class="modal" id="migrationDialog"><div class="modal-inner"><div class="modal-header"><h2>Импорт CSV</h2><button aria-label="Закрыть" class="icon-button inf-close" type="button" data-icon="x"></button></div><p>1. В прежнем менеджере выбери экспорт паролей в CSV. 2. Выбери файл ниже. 3. Проверь количество и нажми «Добавить». Старые записи не заменяются.</p><p class="warning">CSV не зашифрован. Не отправляй его в чат, облако или GitHub. После переноса удали файл и очисти «Недавно удалённые».</p><p>Поддерживаются распространённые CSV-столбцы Apple Пароли, Google, Bitwarden, 1Password, KeePass. Неподдерживаемые типы, URL и конфликтующие записи пропускаются.</p><label class="file-button" for="migrationFile">Выбрать CSV</label><input accept=".csv,text/csv" class="visually-hidden" id="migrationFile" type="file" spellcheck="false" autocorrect="off" autocomplete="off"><p class="pilot-inline" id="migrationPreview" role="status"></p><button class="btn primary" disabled id="migrationCommit" type="button">Добавить новые записи</button></div></dialog>
+
+<dialog class="modal" id="transferDialog"><div class="modal-inner"><div class="modal-header"><h2>Перенос</h2><button aria-label="Закрыть" class="icon-button inf-close" type="button" data-icon="x"></button></div><h3>На старом телефоне</h3><p>1. Создай файл переноса и подтверди личность. 2. Сохрани зашифрованный файл. 3. Передай его на другой телефон, например через AirDrop. 4. Покажи QR или введи код отдельно на новом устройстве.</p><button class="btn primary" id="transferCreate" type="button">Создать файл переноса</button><canvas aria-label="Секретный QR-код переноса" height="1" id="transferCanvas" width="1"></canvas><code class="transfer-code" id="transferCode"></code><button class="btn secondary" disabled id="transferSave" type="button">Сохранить зашифрованный файл</button><p class="warning">Код открывает файл. Не отправляй их вместе. У файла нет автоматического срока действия. Удали его после переноса.</p><h3>На новом телефоне</h3><p>Создай свой сейф, открой этот раздел, выбери файл и введи код со старого телефона. В пустом сейфе будут восстановлены все записи, в заполненном — только новые без перезаписи.</p><label class="file-button" for="transferFile">Выбрать файл переноса</label><input accept=".bastion,.json,application/json" class="visually-hidden" id="transferFile" type="file" spellcheck="false" autocorrect="off" autocomplete="off"><form autocomplete="off" class="stack" id="transferForm"><label for="transferPass">Код переноса (48 символов)</label><input autocapitalize="off" autocomplete="off" id="transferPass" maxlength="48" required="" spellcheck="false" type="password" autocorrect="off"><label class="file-button" for="transferQRFile">Прочитать QR с фотографии</label><input accept="image/*" class="visually-hidden" id="transferQRFile" type="file" spellcheck="false" autocorrect="off" autocomplete="off"><button class="btn primary" disabled id="transferReceive" type="submit">Расшифровать и перенести</button></form><p class="pilot-inline" id="transferStatus" role="status"></p></div></dialog>
+
+<dialog class="modal" id="verifyDialog"><div class="modal-inner"><div class="modal-header"><h2>Проверка копии</h2><button aria-label="Закрыть" class="icon-button inf-close" type="button" data-icon="x"></button></div><p>1. Выбери ранее сохранённую зашифрованную копию. 2. Введи её мастер-пароль. 3. Нажми «Проверить». BASTION расшифрует копию только в памяти и сравнит её с текущими записями. Ничего не заменяется.</p><label class="file-button" for="verifyFile">Выбрать копию</label><input accept=".json,.bastion,application/json" class="visually-hidden" id="verifyFile" type="file" spellcheck="false" autocorrect="off" autocomplete="off"><form autocomplete="off" class="stack" id="verifyForm"><label for="verifyPass">Мастер-пароль копии</label><input autocomplete="off" id="verifyPass" required="" type="password" spellcheck="false" autocorrect="off"><button class="btn primary" type="submit">Проверить копию</button></form><p class="pilot-inline" id="verifyStatus" role="status"></p></div></dialog>
+
+<dialog class="modal" id="autofillDialog"><div class="modal-inner"><div class="modal-header"><h2>Автозаполнение</h2><button aria-label="Закрыть" class="icon-button inf-close" type="button" data-icon="x"></button></div><p>Системное автозаполнение BASTION пока недоступно: Apple требует отдельное приложение iOS с расширением Credential Provider.</p><p>Открой запись и выбери «Быстрый вход». Можно скопировать логин, пароль и связанный код 2FA.</p><p>Если используешь приложение Apple «Пароли», его системное автозаполнение работает независимо от BASTION. Можно вручную добавить выбранный аккаунт туда, но это создаст вторую копию пароля. Автоматической синхронизации нет.</p><button class="btn primary inf-close" id="autofillOne" type="button">Понятно</button></div></dialog>
+<dialog class="modal" id="historyDialog"><div class="modal-inner"><div class="modal-header"><h2>История изменений</h2><button class="icon-button evo-close" type="button" data-icon="x" aria-label="Закрыть"></button></div><p>До пяти версий записи, максимум 1000 всего. История выключена по умолчанию. Истёкшие версии удаляются при сохранении. Очистка истории не удаляет внешние копии.</p><label for="historyRetention">Срок хранения</label><select id="historyRetention"><option value="0">Не хранить</option><option value="7">7 дней</option><option value="30">30 дней</option><option value="90">90 дней</option></select><button class="btn secondary" id="historyPolicy" type="button">Сохранить настройку</button><button class="btn danger" id="historyPurge" type="button">Очистить всю историю</button><div class="entries" id="historyList"></div></div></dialog>
+
+<dialog class="modal" id="syncDialog"><div class="modal-inner"><div class="modal-header"><h2>Синхронизация</h2><button class="icon-button evo-close" type="button" data-icon="x" aria-label="Закрыть"></button></div><p>Без сервера: выбери записи, создай зашифрованный файл, передай на другое устройство. Для расшифровки нужен мастер-пароль исходного сейфа. Удаления и история не переносятся. Существующие записи не заменяются автоматически.</p><label for="syncSince">Показать записи, изменённые после (необязательно)</label><input id="syncSince" type="date" spellcheck="false" autocorrect="off" autocomplete="off"><button class="btn secondary" id="syncAll" type="button">Выбрать все показанные</button><div class="entries evo-scroll" id="syncEntries"></div><button class="btn primary" id="syncExport" type="button">Создать файл изменений</button><h3>Получить изменения</h3><label class="file-button" for="syncFile">Выбрать файл BASTION</label><input accept=".bastion,.json,application/json" class="visually-hidden" id="syncFile" type="file" spellcheck="false" autocorrect="off" autocomplete="off"><form autocomplete="off" class="stack" id="syncForm"><label for="syncPass">Мастер-пароль исходного сейфа</label><input autocomplete="off" id="syncPass" required="" type="password" spellcheck="false" autocorrect="off"><button class="btn secondary" type="submit">Проверить изменения</button></form><p id="syncStatus" role="status"></p><div class="entries" id="syncReview"></div><button class="btn primary" disabled id="syncApply" type="button">Применить выбранные изменения</button></div></dialog>
+
+<dialog class="modal" id="mergeDialog"><div class="modal-inner"><div class="modal-header"><h2>Объединение записей</h2><button class="icon-button evo-close" type="button" data-icon="x" aria-label="Закрыть"></button></div><p>Выбери пару совпадающих аккаунтов и запись, которую хочешь оставить. При различии полей сохраняется выбранная запись; пустые поля заполняются из второй. Связанные 2FA остаются. Перед объединением сохрани резервную копию.</p><div class="entries" id="mergeList"></div></div></dialog>
+
+<dialog class="modal" id="onePicker"><div class="modal-inner"><div class="modal-header"><h2>Быстрый вход</h2><button aria-label="Закрыть" class="icon-button" id="onePickerClose" type="button" data-icon="x"></button></div><div class="entries" id="onePickerList"></div></div></dialog>
+</body>
 </html>

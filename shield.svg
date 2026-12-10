@@ -1,1 +1,5 @@
-<svg viewBox="0 0 100 112" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#9effde"/><stop offset="1" stop-color="#0c9e78"/></linearGradient></defs><path d="M50 4 94 22v30c0 26-16 44-44 56C22 96 6 78 6 52V22Z" fill="#0a3029" stroke="url(#g)" stroke-width="4"/><path d="M30 28v21l8 5v34h24V54l8-5V28l-9-4v13l-7-3V21h-8v13l-7 3V24Z" fill="url(#g)"/><path d="M27 61l23-12 23 12" fill="none" stroke="#a1ffe2" stroke-width="4"/></svg>
+<svg viewBox="0 0 64 72" xmlns="http://www.w3.org/2000/svg">
+<defs><linearGradient id="a" x2="0.6" y2="1"><stop stop-color="#98ffda"/><stop offset="1" stop-color="#35dfa0"/></linearGradient></defs>
+<path d="M32 4 59 14v30Q59 51 32 68 5 51 5 44V14Z" fill="#073c30" stroke="url(#a)" stroke-linejoin="round" stroke-width="5"/>
+<path fill="url(#a)" fill-rule="evenodd" d="M20 20H34Q44 20 44 28Q44 33 40 34Q46 36 46 41Q46 50 35 50H20ZM27 26V32H34Q37 32 37 29Q37 26 34 26ZM27 37V44H35Q39 44 39 40.5Q39 37 35 37Z"/>
+</svg>
