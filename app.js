@@ -3,7 +3,7 @@
 
 (() => {
 
-// BASTION VAULT 2.2 Emerald test build
+// BASTION VAULT 2.3 Emerald test build
 const FORMAT = 'bastion-vault';
 
 const ITERATIONS = 600_000;
@@ -1978,7 +1978,7 @@ let infinityEpoch=0, incoming=null, transfer=null, migration=null, oneId='';
 const activeInfinity=(epoch)=>!!vault&&!document.hidden&&epoch===infinityEpoch;
 function infButton(text,fn,style='secondary'){const b=make('button','btn '+style,text);b.type='button';b.onclick=fn;return b;}
 function infStatus(id,text){$(id).textContent=text;}
-function clearInfinity(){++infinityEpoch;incoming=null;transfer=null;migration=null;oneId='';for(const id of ['oneDialog','dnaDialog','migrationDialog','transferDialog','verifyDialog','autofillDialog'])if($(id).open)$(id).close();for(const id of ['oneContent','dnaList','migrationPreview','transferCode','transferStatus','verifyStatus'])$(id).replaceChildren();for(const id of ['dnaEmail','dnaPhone','dnaProvider','transferPass','verifyPass','migrationFile','transferFile','verifyFile','transferQRFile'])$(id).value='';$('transferCanvas').width=1;$('transferCanvas').height=1;$('transferSave').disabled=true;$('migrationCommit').disabled=true;$('transferReceive').disabled=true;}
+function clearInfinity(){++infinityEpoch;clearAppleImport();if($('applePasswordDialog').open)$('applePasswordDialog').close();incoming=null;transfer=null;migration=null;oneId='';for(const id of ['oneDialog','dnaDialog','migrationDialog','transferDialog','verifyDialog','autofillDialog'])if($(id).open)$(id).close();for(const id of ['oneContent','dnaList','migrationPreview','transferCode','transferStatus','verifyStatus'])$(id).replaceChildren();for(const id of ['dnaEmail','dnaPhone','dnaProvider','transferPass','verifyPass','migrationFile','transferFile','verifyFile','transferQRFile'])$(id).value='';$('transferCanvas').width=1;$('transferCanvas').height=1;$('transferSave').disabled=true;$('migrationCommit').disabled=true;$('transferReceive').disabled=true;}
 function openInfinity(id){if(!vault||busy)return;$(id).showModal();}
 function entryForOne(){return vault?.entries.find(e=>e.id===oneId);}
 function openOne(id,approved=false){if(!vault||busy)return;if(!approved&&protectedEntry(id))return ghostAuthorize(()=>openOne(id,true));oneId=id;renderOne();$('oneDialog').showModal();}
@@ -2012,6 +2012,167 @@ function mergeImported(current,source){const entries=[...current.entries],totp=[
   const hiddenIds = new Set(source.entries.filter(e => e.ghost).map(e => e.id));
   for(const t of source.totp||[]){const entryId=t.entryId?idMap.get(t.entryId):'';if(t.entryId&&!entryId){conflicts++;continue;}if(totp.some(x=>x.entryId===entryId&&x.secret===t.secret&&x.algorithm===t.algorithm&&x.period===t.period&&x.digits===t.digits)){duplicates++;continue;}if(totp.some(x=>x.entryId===entryId&&x.name===t.name)){conflicts++;continue;}totp.push({...t,id:crypto.randomUUID(),entryId,ghost:!!t.ghost || hiddenIds.has(t.entryId)});addedTotp++;}const result={...current,entries,totp};if(!validVault(result))throw Error(translateText("Превышен лимит или данные несовместимы."));return {result,added,addedTotp,duplicates,conflicts};}
 function mergeMessage(m){return formatText("Новых паролей: {0}. Новых 2FA: {1}. Повторов: {2}. Конфликтов (пропущено): {3}.",[m.added,m.addedTotp,m.duplicates,m.conflicts]) ;}
+let applePending = null, appleTimer = 0;
+function clearAppleImport() {
+  clearTimeout(appleTimer);
+  applePending = null;
+  $('applePasswordFile').value = '';
+  $('applePasswordConflicts').checked = false;
+  $('appleConflictOption').classList.add('hidden');
+  $('applePasswordCommit').disabled = true;
+  infStatus('applePasswordStatus', '');
+}
+function appleRows(text) {
+  const rows = parseCSV(text);
+  const h = rows.shift().map(x => x.trim().toLowerCase());
+  const required = ['title','url','username','password'];
+  if (new Set(h).size !== h.length || !required.every(x=>h.includes(x)))
+    throw Error('Это не экспорт Apple «Пароли»: не найдены столбцы Title, URL, Username и Password.');
+  const fields = Object.fromEntries([...required,'notes','otpauth'].map(k=>[k,h.indexOf(k)]));
+  const result = {entries:[], skipped:0, detached:0, otp:0};
+  const now = new Date().toISOString();
+  for (const row of rows) {
+    if (row.length !== h.length) { result.skipped++; continue; }
+    const get = k => row[fields[k]] ?? '';
+    if (get('otpauth').trim()) result.otp++;
+    const raw = get('url').trim(), password = get('password');
+    if (!password || /\u0000/.test(row.join(''))) { result.skipped++; continue; }
+    let url = '', site = '', notes = get('notes');
+    if (raw) {
+      try {
+        url = ensureHttps(raw);
+        if (url.length > 1000) url = '';
+        if (url) site = new URL(url).hostname;
+      } catch {}
+      if (!url) notes += (notes ? '\n\n' : '') + 'Адрес из Apple (не ссылка): ' + raw;
+    }
+    const entry = {
+      id:crypto.randomUUID(), service:get('title').trim() || site || raw,
+      login:get('username'), password, url, notes, kind:'login', createdAt:now, updatedAt:now
+    };
+    if (!entry.service || !validEntry(entry)) { result.skipped++; continue; }
+    if (raw && !url) result.detached++;
+    result.entries.push(entry);
+  }
+  return result;
+}
+function applePlan(current, source, keepConflicts) {
+  const entries = current.entries.slice();
+  const keys = new Set(), exact = new Set();
+  const signature = (key,e) => JSON.stringify([key,e.password,e.url,e.notes]);
+  for (const e of entries) {
+    const k=entryIdentity(e);
+    keys.add(k); exact.add(signature(k,e));
+  }
+  const plan = {entries, added:0, duplicates:0, conflicts:0, kept:0, overflow:false};
+  for (const e of source.entries) {
+    const k=entryIdentity(e), sig=signature(k,e);
+    if (exact.has(sig)) { plan.duplicates++; continue; }
+    if (keys.has(k)) {
+      plan.conflicts++;
+      if (!keepConflicts) continue;
+      plan.kept++;
+    }
+    exact.add(sig); keys.add(k);
+    entries.push(e); plan.added++;
+  }
+  plan.overflow = entries.length > 20_000;
+  return plan;
+}
+function showApplePreview() {
+  if (!applePending || !vault || document.hidden || !$('applePasswordDialog').open) return;
+  const source = applePending.source;
+  const p = applePlan(vault, source, $('applePasswordConflicts').checked);
+  $('appleConflictOption').classList.toggle('hidden', !p.conflicts);
+  $('applePasswordCommit').disabled = busy || !p.added || p.overflow;
+  infStatus('applePasswordStatus',
+    'Готово к добавлению: '+p.added+'. Точных повторов: '+p.duplicates+
+    '. Совпадений с отличиями: '+p.conflicts+' (будут пропущены: '+(p.conflicts-p.kept)+
+    '). Пустых или неподдерживаемых строк: '+source.skipped+'.'+
+    (source.detached ? ' Адресов сохранено в заметках вместо ссылки: '+source.detached+'.':'')+
+    (source.otp ? ' Коды 2FA не переносятся (столбец заполнен в '+source.otp+' строках).':'')+
+    (p.overflow ? ' Не помещается: лимит сейфа 20 000 записей.':''));
+}
+async function previewAppleImport() {
+  const file=$('applePasswordFile').files?.[0];
+  clearAppleImport();
+  if (!file || !vault || busy || !$('applePasswordDialog').open) return;
+  const epoch=infinityEpoch;
+  setBusy(true);
+  $('applePasswordFile').disabled=true;
+  infStatus('applePasswordStatus','Читаю файл на устройстве…');
+  try {
+    const text=await BastionApplePasswords.read(file);
+    if (!activeInfinity(epoch) || !$('applePasswordDialog').open) return;
+    applePending={source:appleRows(text),expires:Date.now()+300000};
+    appleTimer=setTimeout(()=>{
+      if (!$('applePasswordDialog').open || !applePending) return;
+      clearAppleImport();
+      infStatus('applePasswordStatus','Предпросмотр истёк. Выбери файл снова.');
+    },300000);
+  } catch(e) {
+    if (activeInfinity(epoch) && $('applePasswordDialog').open) {
+      // Only fixed messages may be rendered, never a file name or input contents.
+      const messages=[
+        'ZIP повреждён или имеет неподдерживаемый формат. Распакуй его в «Файлах» и выбери CSV.',
+        'Нужен один CSV с паролями. Распакуй ZIP в «Файлах» и выбери файл с паролями.',
+        'Выбери непустой ZIP или CSV размером до 16 МБ.',
+        'Файл не читается как CSV в UTF-8. Экспортируй пароли заново.',
+        'Это не экспорт Apple «Пароли»: не найдены столбцы Title, URL, Username и Password.',
+        ...['Слишком много записей.','В файле нет записей.','Некорректный CSV после кавычек.',
+            'Некорректные кавычки CSV.','Незакрытая кавычка CSV.'].map(translateText)
+      ];
+      infStatus('applePasswordStatus',messages.includes(e?.message) ? e.message :
+        'Не удалось прочитать файл. Экспортируй только пароли или выбери CSV из ZIP.');
+    }
+  } finally {
+    setBusy(false);
+    $('applePasswordFile').disabled=false;
+    if (activeInfinity(epoch) && $('applePasswordDialog').open) showApplePreview();
+  }
+}
+async function commitAppleImport() {
+  if (!vault || busy || document.hidden || !$('applePasswordDialog').open || !applePending) return;
+  if (Date.now() >= applePending.expires) {
+    clearAppleImport();
+    return infStatus('applePasswordStatus','Предпросмотр истёк. Выбери файл снова.');
+  }
+  const p=applePlan(vault,applePending.source,$('applePasswordConflicts').checked);
+  if (!p.added || p.overflow) return showApplePreview();
+  const generation=sessionGeneration;
+  setBusy(true);
+  $('applePasswordCommit').disabled=true;
+  $('applePasswordFile').disabled=true;
+  $('applePasswordClose').disabled=true;
+  $('applePasswordConflicts').disabled=true;
+  try {
+    await persistVault({...vault,entries:p.entries});
+    if (activeSession(generation) && $('applePasswordDialog').open) {
+      clearAppleImport();
+      renderEntries();
+      infStatus('applePasswordStatus','Добавлено паролей: '+p.added+'. Существующие записи не заменены. Если всё на месте, удали ZIP и CSV из «Файлов» и «Недавно удалённых».');
+    }
+  } catch {
+    if (activeSession(generation) && $('applePasswordDialog').open) {
+      clearAppleImport();
+      infStatus('applePasswordStatus','Не удалось подтвердить сохранение. Проверь список записей перед повторным импортом.');
+    }
+  } finally {
+    setBusy(false);
+    for(const id of ['applePasswordFile','applePasswordClose','applePasswordConflicts']) $(id).disabled=false;
+  }
+}
+function attachAppleImport() {
+  const dialog=$('applePasswordDialog');
+  $('applePasswordBtn').onclick=()=>{if(vault && !busy){clearAppleImport();dialog.showModal();}};
+  $('applePasswordClose').onclick=()=>dialog.close();
+  $('applePasswordFile').onchange=previewAppleImport;
+  $('applePasswordConflicts').onchange=showApplePreview;
+  $('applePasswordCommit').onclick=commitAppleImport;
+  dialog.addEventListener('cancel',e=>{if($('applePasswordClose').disabled)e.preventDefault();});
+  dialog.addEventListener('close',()=>{if(!dialog.open){++infinityEpoch;clearAppleImport();}});
+}
+
 async function previewMigration(){if(!vault||busy)return;const file=$('migrationFile').files?.[0];$('migrationFile').value='';migration=null;$('migrationCommit').disabled=true;if(!file)return;if(file.size>MAX_BACKUP_BYTES)return toast(translateText("Файл слишком большой."));const epoch=infinityEpoch;setBusy(true);try{const source=migrationEntries(await file.text());if(!activeInfinity(epoch)||!$('migrationDialog').open)return;const m=mergeImported(vault,source);migration={source};$('migrationPreview').textContent=mergeMessage(m)+translateText(" Не поддержано строк: ")+source.skipped+translateText(". Старые записи не изменятся.");$('migrationCommit').disabled=!m.added&&!m.addedTotp;}catch(e){infStatus('migrationPreview',localizedError(e));}finally{setBusy(false);}}
 async function commitMigration(){if(!vault||busy||!migration)return;const m=mergeImported(vault,migration.source);if(!confirm(mergeMessage(m)+translateText(" Добавить в сейф?")))return;setBusy(true);try{await persistVault(m.result);migration=null;$('migrationCommit').disabled=true;renderEntries();infStatus('migrationPreview',translateText("Готово. ")+mergeMessage(m)+translateText(" Удали незашифрованный CSV из «Файлов» и «Недавно удалённых»."));}catch(e){toast(localizedError(e));}finally{setBusy(false);}}
 function downloadInfinity(record,name){const url=URL.createObjectURL(new Blob([JSON.stringify(cleanEnvelope(record))],{type:'application/json'}));const a=make('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);}
@@ -2056,7 +2217,7 @@ async function verifyInfinity(event) {
 }
 async function receiveInfinity(e){e.preventDefault();if(!vault||busy||incoming?.kind!=='transfer')return;const pass=$('transferPass').value.trim().toLowerCase();$('transferPass').value='';if(!/^[0-9a-f]{48}$/.test(pass))return toast(translateText("Нужен код из 48 символов."));const epoch=infinityEpoch;setBusy(true);try{const r=await decryptEnvelope(incoming.rec,pass);if(!activeInfinity(epoch)||!$('transferDialog').open)return;const m=!vault.entries.length&&!(vault.totp||[]).length&&!(vault.history||[]).length?{result:r.decoded,added:r.decoded.entries.length,addedTotp:(r.decoded.totp||[]).length,duplicates:0,conflicts:0}:mergeImported(vault,r.decoded);if(!confirm(mergeMessage(m)+translateText(" Добавить в сейф? Существующие записи не будут заменены.")))return;await persistVault(m.result);incoming=null;$('transferReceive').disabled=true;renderEntries();infStatus('transferStatus',translateText("Перенос завершён. ")+mergeMessage(m)+translateText(" Удали временный файл и код."));}catch(err){infStatus('transferStatus',localizedError(err));}finally{setBusy(false);}}
 async function transferQR(){const file=$('transferQRFile').files?.[0];$('transferQRFile').value='';if(!file||!vault||busy||file.size>15e6)return;const epoch=infinityEpoch;let bmp;setBusy(true);try{bmp=await createImageBitmap(file);if(bmp.width*bmp.height>25e6)throw Error(translateText("Изображение слишком большое."));let raw;try{if(window.BarcodeDetector){const a=await new BarcodeDetector({formats:['qr_code']}).detect(bmp);if(a.length===1)raw=a[0].rawValue;}}catch{}if(!raw)raw=decodeCleanQR(bmp);if(!/^[0-9a-f]{48}$/.test(raw||''))throw Error(translateText("QR не распознан. Введи код вручную."));if(activeInfinity(epoch)&&$('transferDialog').open)$('transferPass').value=raw;}catch(e){toast(localizedError(e));}finally{bmp?.close();setBusy(false);}}
-function attachInfinity(){for(const id of ['oneDialog','dnaDialog','migrationDialog','transferDialog','verifyDialog','autofillDialog']){$(id).querySelector('.inf-close').onclick=()=>$(id).close();$(id).addEventListener('close',()=>{if($(id).open)return;++infinityEpoch;if(id==='oneDialog'){$('oneContent').replaceChildren();oneId='';}if(id==='dnaDialog'){for(const x of ['dnaEmail','dnaPhone','dnaProvider'])$(x).value='';$('dnaEntry').replaceChildren();$('dnaList').replaceChildren();}if(id==='migrationDialog'){migration=null;$('migrationFile').value='';$('migrationCommit').disabled=true;infStatus('migrationPreview','');}if(id==='verifyDialog'){incoming=null;$('verifyPass').value='';infStatus('verifyStatus','');}if(id==='transferDialog'){incoming=null;transfer=null;$('transferPass').value='';infStatus('transferCode','');infStatus('transferStatus','');$('transferCanvas').width=1;$('transferCanvas').height=1;$('transferSave').disabled=true;$('transferReceive').disabled=true;}});}
+function attachInfinity(){attachAppleImport();for(const id of ['oneDialog','dnaDialog','migrationDialog','transferDialog','verifyDialog','autofillDialog']){$(id).querySelector('.inf-close').onclick=()=>$(id).close();$(id).addEventListener('close',()=>{if($(id).open)return;++infinityEpoch;if(id==='oneDialog'){$('oneContent').replaceChildren();oneId='';}if(id==='dnaDialog'){for(const x of ['dnaEmail','dnaPhone','dnaProvider'])$(x).value='';$('dnaEntry').replaceChildren();$('dnaList').replaceChildren();}if(id==='migrationDialog'){migration=null;$('migrationFile').value='';$('migrationCommit').disabled=true;infStatus('migrationPreview','');}if(id==='verifyDialog'){incoming=null;$('verifyPass').value='';infStatus('verifyStatus','');}if(id==='transferDialog'){incoming=null;transfer=null;$('transferPass').value='';infStatus('transferCode','');infStatus('transferStatus','');$('transferCanvas').width=1;$('transferCanvas').height=1;$('transferSave').disabled=true;$('transferReceive').disabled=true;}});}
 $('dnaBtn').onclick=openDNA;$('dnaEntry').onchange=loadDNA;$('dnaSave').onclick=saveDNA;$('migrationBtn').onclick=()=>openInfinity('migrationDialog');$('migrationFile').onchange=previewMigration;$('migrationCommit').onclick=commitMigration;$('transferBtn').onclick=()=>openInfinity('transferDialog');$('transferCreate').onclick=()=>{$('transferDialog').close();openReauth('transfer');};$('transferSave').onclick=()=>{if(vault&&transfer)downloadInfinity(transfer,'BASTION-transfer.bastion');};$('transferFile').onchange=()=>selectEncryptedFile('transferFile','transfer');$('transferForm').onsubmit=receiveInfinity;$('transferQRFile').onchange=transferQR;$('verifyFile').onchange=()=>selectEncryptedFile('verifyFile','verify');$('verifyForm').onsubmit=verifyInfinity;$('autofillBtn').onclick=()=>openInfinity('autofillDialog');$('autofillOne').onclick=()=>$('autofillDialog').close();}
 
 // EVOLUTION: local-only, same encrypted envelope and origin.

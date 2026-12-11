@@ -17,11 +17,12 @@
 <script defer integrity="sha384-cp5nixUzmo5NtojWw0v+qABZdsLzvVaQeZzGNchuARElrNSdEAwSnCYRVkdMO2SN" src="./qr-clean.js?v=220e1"></script>
 <script defer integrity="sha384-WaAD2n6jbmPNLFfehr5R1r9mCVNbK4ItY1vYBGItUzaZya8Crhbr7gywd5c5nfy5" src="./qr-encode.js?v=220e1"></script>
 <script defer integrity="sha384-6otPVTYA3AnaU6IXvixHaQ9NMcR1bBmHML6+mtqk9PWqryaQqmLWe8obDDWQnO2k" src="./locales.js?v=220e1"></script>
-<script defer integrity="sha384-8ySlOkjy+tAVH2VuCnddbfw8/98cnclxKZ68wKOxydFBC7H8IodRYsYg4QXz6K/9" src="./app.js?v=220e1"></script>
+<script defer integrity="sha384-9sHiCVNnSGt1B+vioQlek+NAmormfaOTyg643pI8WqjSfRIzSuO2SSEHNSn/3Cto" src="./apple-passwords.js?v=230e1"></script>
+<script defer integrity="sha384-Zd7IH4Wg8+T9Fe1w3yYW/6taT3bgHi2wwqaLAYYsMJ/ncL6VtHiFBNyLvB172nr1" src="./app.js?v=230e1"></script>
 <script defer integrity="sha384-z9cQzi2/kmeDhVSt1RnZg9m80UcbYcAUUHLIJG5S588ggvU4TGqERe2tSd+P2OPS" src="./deadline-parse.js?v=220e1"></script>
 <script defer integrity="sha384-NzM+hyQufcN1M0XhIllbiu8jHPAP7NZE+JavGYNDY5iM0wMcJ47MTkTxptgfdrA7" src="./deadline-ocr.js?v=220e2"></script>
 <script defer integrity="sha384-zjn5RVm9aQxZEPvfWmQ8ta5ylp6osAq7SVKbYvj244bn7EglcCIytCPwG0vSjPbE" src="./deadline-apple.js?v=220e1"></script>
-<title>BASTION VAULT 2.2 · Emerald</title>
+<title>BASTION VAULT 2.3 · Emerald</title>
 <script defer integrity="sha384-WvAksISspFY2NTDcDF652nAwXHKD1V2n+R+DSwd3g95jdrHPqS5iifnldcsj+oA8" src="./mascot.js?v=220e1"></script>
 </head>
 <body>
@@ -42,7 +43,7 @@
 <section class="panel language-setup hidden" id="languageSetup"><h1>Язык / Language</h1><p id="languageWelcome">Выберите язык интерфейса / Choose interface language</p><div class="lang-options"><button class="btn secondary" id="systemLanguageBtn" type="button">Язык устройства / Device language</button><button class="btn secondary" id="manualLanguageBtn" type="button">Выбрать вручную / Choose manually</button></div><label class="hidden" for="languageSelect" id="languageSelectLabel">Язык / Language</label><label class="hidden" for="languageSearch" id="languageSearchLabel">Поиск языка / Find language</label><input autocomplete="off" class="hidden" id="languageSearch" placeholder="Русский / English" type="search" spellcheck="false" autocorrect="off"><select class="hidden" id="languageSelect"><option value="ru">Русский</option><option value="en">English</option></select><button class="btn primary full" id="languageContinueBtn" type="button">Продолжить / Continue</button></section><section class="gate" id="gate">
 <div aria-hidden="true" class="hero-shield"><img alt="" src="./shield.svg"></div>
 <div class="hidden" id="createView">
-<div class="eyebrow">EMERALD · 2.2</div><h1>Новый сейф</h1><p class="intro">Данные хранятся на устройстве. После очистки браузера для восстановления понадобится зашифрованная копия.</p>
+<div class="eyebrow">EMERALD · 2.3</div><h1>Новый сейф</h1><p class="intro">Данные хранятся на устройстве. После очистки браузера для восстановления понадобится зашифрованная копия.</p>
 <form autocomplete="off" class="stack" id="createForm">
 <label for="newMaster">Мастер-пароль (минимум 16 символов)</label>
 <input autocapitalize="off" autocomplete="off" id="newMaster" minlength="16" placeholder="Длинная уникальная парольная фраза" required="" spellcheck="false" type="password" autocorrect="off">
@@ -166,6 +167,7 @@
 <button class="line" data-icon="key" data-tab="connect">Помощник подключения</button>
 <button class="line" data-icon="layers" id="mergeBtn">Объединение записей</button>
 </div><div class="group">
+<button class="line" data-icon="phone" id="applePasswordBtn" type="button">Импорт из «Паролей» Apple</button>
 <button class="line" data-icon="restore" id="migrationBtn">Импорт CSV</button>
 <button class="line" data-icon="phone" id="transferBtn">Перенос на устройство</button>
 <button class="line" data-icon="refresh" id="syncBtn">Синхронизация файлом</button>
@@ -194,7 +196,7 @@
 <section class="tab-page hidden" id="themePage"><h1>Внешний вид</h1>
 <div class="group"><label class="line">Emerald<input type="radio" name="theme" value="dark" spellcheck="false" autocorrect="off" autocomplete="off"></label><label class="line">Crystal<input type="radio" name="theme" value="light" spellcheck="false" autocorrect="off" autocomplete="off"></label><label class="line">Как в системе<input type="radio" name="theme" value="system" spellcheck="false" autocorrect="off" autocomplete="off"></label></div></section>
 <section class="tab-page hidden" id="aboutPage">
-<h1>BASTION</h1><strong class="accent">2.2 Emerald · Test 1</strong>
+<h1>BASTION</h1><strong class="accent">2.3 Emerald · Test 1</strong>
 <p>Только вымышленные данные до независимой проверки. Записи шифруются на устройстве. Сервер загрузки может видеть IP-адрес. Восстановления мастер-пароля нет.</p>
 <p id="offlineStatus"></p>
 <div class="group"><button class="line" data-icon="info" id="settingsPilot">Помощник настроек</button><button class="line" data-icon="key" id="autofillBtn">Автозаполнение</button></div>
@@ -334,6 +336,25 @@
 <dialog class="modal" id="oneDialog"><div class="modal-inner"><div class="modal-header"><h2>Быстрый вход</h2><button aria-label="Закрыть" class="icon-button inf-close" type="button" data-icon="x"></button></div><div class="stack" id="oneContent"></div></div></dialog>
 
 <dialog class="modal" id="dnaDialog"><div class="modal-inner"><div class="modal-header"><h2>Связи аккаунтов</h2><button aria-label="Закрыть" class="icon-button inf-close" type="button" data-icon="x"></button></div><p>1. Выбери запись. 2. Впиши почту или телефон восстановления из настроек сервиса. 3. Сохрани. Ниже появятся связанные аккаунты.</p><label for="dnaEntry">Аккаунт</label><select id="dnaEntry"></select><p class="pilot-inline" id="dnaHint"></p><label for="dnaEmail">Почта восстановления</label><input spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" id="dnaEmail" maxlength="254" type="email"><label for="dnaPhone">Телефон восстановления</label><input spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" id="dnaPhone" maxlength="40" type="tel"><label for="dnaProvider">Вход через другой сервис</label><select id="dnaProvider"><option value="">Не указан</option><option>Google</option><option>Apple</option><option>VK</option><option>Microsoft</option><option value="Другое">Другое</option></select><button class="btn primary" id="dnaSave" type="button">Сохранить связи</button><div class="entries" id="dnaList"></div></div></dialog>
+
+<dialog class="modal" id="applePasswordDialog" aria-labelledby="applePasswordHeading">
+ <div class="modal-inner">
+  <div class="modal-header"><h2 id="applePasswordHeading">Импорт из «Паролей» Apple</h2><button aria-label="Закрыть" class="icon-button" id="applePasswordClose" type="button" data-icon="x"></button></div>
+  <ol>
+   <li>На iPhone: «Настройки» → «Приложения» → Safari → «Экспорт».</li>
+   <li>Оставь только «Пароли» и сохрани файл в «Загрузки».</li>
+   <li>Выбери ZIP или CSV ниже. Проверь счётчики и нажми «Добавить в сейф».</li>
+  </ol>
+  <p>Файл читается на устройстве. Точные повторы пропускаются. Записи в Бастионе не перезаписываются.</p>
+  <p class="warning">Экспорт Apple не зашифрован. Не отправляй его в чат и не загружай в GitHub. После проверки переноса удали файл из «Файлов» и «Недавно удалённых».</p>
+  <p>Переносятся пароли сайтов и приложений, которые Apple включила в экспорт. Ключи доступа, пароли Wi-Fi, «Вход с Apple» и коды 2FA не переносятся.</p>
+  <label class="file-button" for="applePasswordFile">Выбрать ZIP или CSV</label>
+  <input accept=".zip,.csv,application/zip,application/x-zip-compressed,text/csv,text/comma-separated-values" class="visually-hidden" id="applePasswordFile" type="file" aria-label="Файл паролей Apple">
+  <p class="pilot-inline" id="applePasswordStatus" role="status" aria-live="polite"></p>
+  <label id="appleConflictOption" class="hidden"><input type="checkbox" id="applePasswordConflicts"> Добавить записи с отличиями отдельно, не заменяя старые</label>
+  <button class="btn primary" disabled id="applePasswordCommit" type="button">Добавить в сейф</button>
+ </div>
+</dialog>
 
 <dialog class="modal" id="migrationDialog"><div class="modal-inner"><div class="modal-header"><h2>Импорт CSV</h2><button aria-label="Закрыть" class="icon-button inf-close" type="button" data-icon="x"></button></div><p>1. В прежнем менеджере выбери экспорт паролей в CSV. 2. Выбери файл ниже. 3. Проверь количество и нажми «Добавить». Старые записи не заменяются.</p><p class="warning">CSV не зашифрован. Не отправляй его в чат, облако или GitHub. После переноса удали файл и очисти «Недавно удалённые».</p><p>Поддерживаются распространённые CSV-столбцы Apple Пароли, Google, Bitwarden, 1Password, KeePass. Неподдерживаемые типы, URL и конфликтующие записи пропускаются.</p><label class="file-button" for="migrationFile">Выбрать CSV</label><input accept=".csv,text/csv" class="visually-hidden" id="migrationFile" type="file" spellcheck="false" autocorrect="off" autocomplete="off"><p class="pilot-inline" id="migrationPreview" role="status"></p><button class="btn primary" disabled id="migrationCommit" type="button">Добавить новые записи</button></div></dialog>
 

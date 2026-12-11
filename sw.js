@@ -1,11 +1,11 @@
 'use strict';
 const ROOT = new URL('./', self.registration.scope);
 const PREFIX = 'bastion-shell/' + encodeURIComponent(ROOT.href) + '/';
-const CACHE=PREFIX+'emerald22-flat-4bf919a9d25a34c0cd37';
+const CACHE=PREFIX+'emerald23-327472ff3655286aaa1d';
 const files = [
   [
     "index.html",
-    "sha384-brDnW0SbrpPeCqDjEN2x00oeR1mrbgjZQIVatRCMJClXohBWqZUHH8J+g/Z1wQTJ"
+    "sha384-SLgatjabaVeV+WApFq0NkY4AtlfXxCgWvsL2FC5sqNxvzRN/srvk5RGMMogi4pNC"
   ],
   [
     "styles.css?v=220e1",
@@ -24,8 +24,8 @@ const files = [
     "sha384-6otPVTYA3AnaU6IXvixHaQ9NMcR1bBmHML6+mtqk9PWqryaQqmLWe8obDDWQnO2k"
   ],
   [
-    "app.js?v=220e1",
-    "sha384-8ySlOkjy+tAVH2VuCnddbfw8/98cnclxKZ68wKOxydFBC7H8IodRYsYg4QXz6K/9"
+    "app.js?v=230e1",
+    "sha384-Zd7IH4Wg8+T9Fe1w3yYW/6taT3bgHi2wwqaLAYYsMJ/ncL6VtHiFBNyLvB172nr1"
   ],
   [
     "vault-worker.js?v=220e1",
@@ -82,6 +82,10 @@ const files = [
   [
     "tesseract-core-lstm.wasm",
     "sha384-UJXcn8yiUZXeCWBODFrZcuAbFTskm4qfn/NdIW2g5eHkaepJU1r8qRpIRhKCZD5w"
+  ],
+  [
+    "apple-passwords.js?v=230e1",
+    "sha384-9sHiCVNnSGt1B+vioQlek+NAmormfaOTyg643pI8WqjSfRIzSuO2SSEHNSn/3Cto"
   ]
 ];
 const shell = new Map(files.map(([name, integrity]) => [new URL(name, ROOT).href, integrity]));
